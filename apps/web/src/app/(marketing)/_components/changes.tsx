@@ -54,7 +54,7 @@ const CARDS: Card[] = [
     still: (
       <AppShot
         src={editUndo}
-        alt="A project's stage changed in the projects table, with a Project updated toast and its Undo button"
+        alt="A project’s stage changed in the projects table, with a Project updated toast and its Undo button"
         sizes={SHOT_SIZES}
         className="relative h-auto w-full"
       />
@@ -67,7 +67,7 @@ const CARDS: Card[] = [
     still: (
       <AppShot
         src={changeThis}
-        alt="Right-clicking a number opens Change this number, Change this page and Where's this from"
+        alt="Right-clicking a number opens Change this number, Change this page and Where’s this from"
         sizes={SHOT_SIZES}
         className="relative h-auto w-[150%] max-w-none rounded-r-none"
       />
@@ -88,17 +88,13 @@ export const Changes = () => (
   <section>
     <Wrapper className="py-24">
       <Grid className="items-end gap-y-6">
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
           <TwoTone
             lead="Then make it do more."
             rest="Act on the records, and change the app itself."
           />
         </Text>
-        <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
+        <Text tone="muted" className="col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
           Fix a record where you spot it, and reshape the page around it. Every change lands in one
           activity log under whoever made it: you, a teammate, the copilot or your own agent.
         </Text>
@@ -109,10 +105,10 @@ export const Changes = () => (
             <ShaderPanel seed={index + 8} className={cn("h-96", card.stillClassName)}>
               {card.still}
             </ShaderPanel>
-            <Text tag="h3" className="text-foreground mt-6">
+            <Text tag="h3" tone="foreground" className="mt-6">
               {card.title}
             </Text>
-            <Text variant="textSM" className="text-muted-foreground mt-2 max-w-sm text-pretty">
+            <Text variant="textSM" tone="muted" className="mt-2 max-w-sm text-pretty">
               {card.description}
             </Text>
           </li>

@@ -24,7 +24,7 @@ export const AppIdentity = ({ app, redirectTo }: { app: ConnectingApp; redirectT
     </div>
   ) : (
     <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-      <BadgeCheckIcon className="size-4 text-emerald-600" aria-hidden="true" />
+      <BadgeCheckIcon className="size-4 text-emerald-600 shrink-0" aria-hidden="true" />
       Verified: {app.verifiedDomain}
     </p>
   );

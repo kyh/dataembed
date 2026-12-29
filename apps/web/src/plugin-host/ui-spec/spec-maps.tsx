@@ -6,7 +6,7 @@ import type { UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Suspense, useMemo } from "react";
 
-import { ChoroplethChart, PointMapChart } from "#/components/charts/dashboard-charts.tsx";
+import { ChoroplethChart, PointMapChart } from "#/components/charts/lazy-charts.tsx";
 
 import { formatsOf } from "./spec-format.ts";
 import { chartWithRows } from "./spec-rows-frame.tsx";

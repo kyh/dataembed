@@ -6,7 +6,7 @@ export const ScopeBadge = ({ scope }: { scope: Scope | null }) =>
   scope === null ? (
     <Badge variant="secondary">No scope</Badge>
   ) : (
-    <Badge variant="outline" className="font-mono font-normal">
-      {scope}
+    <Badge variant="outline">
+      <span className="font-mono font-normal">{scope}</span>
     </Badge>
   );

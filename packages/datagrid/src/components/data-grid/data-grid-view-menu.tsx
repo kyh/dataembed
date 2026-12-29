@@ -38,7 +38,7 @@ export const DataGridViewMenu = <TData extends RowData>({
             <span className="max-sm:sr-only">View</span>
           </FacetedTrigger>
           <FacetedContent align="end" className="w-56">
-            <FacetedInput placeholder="Search fields..." />
+            <FacetedInput placeholder="Search fields…" />
             <FacetedList>
               <FacetedEmpty>No fields found.</FacetedEmpty>
               <FacetedGroup>

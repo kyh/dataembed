@@ -30,14 +30,14 @@ interface CartesianChartProps {
   ariaLabel: string;
   categories: readonly string[];
   className?: string;
-  /** A sparkline: no axes, legend or tooltip. */
-  compact?: boolean;
   /** From this category's index on, the values are still coming in: drawn dashed or faint. */
   forecastFrom?: number;
   format: FormatNumber;
   formatTick: FormatNumber;
   height?: number;
   kind: CartesianKind;
+  /** `compact` is a sparkline: no axes, legend or tooltip. */
+  size?: "compact" | "default";
   /** The value axis's top, shared by charts set side by side; default the largest value. */
   max?: number;
   /** The value axis's bottom, beside a `max`: below zero when values are; default 0. */
@@ -176,7 +176,6 @@ export const CartesianChart = ({
   ariaLabel,
   categories,
   className,
-  compact = false,
   forecastFrom,
   format,
   formatTick,
@@ -188,8 +187,10 @@ export const CartesianChart = ({
   previous,
   references = NO_REFERENCES,
   series,
+  size = "default",
   stacked = false,
 }: CartesianChartProps) => {
+  const compact = size === "compact";
   const horizontal = kind === "bar" && orientation === "horizontal";
 
   const legend = [

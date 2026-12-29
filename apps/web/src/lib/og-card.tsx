@@ -12,13 +12,21 @@ interface OgCardProps {
   kicker?: string;
 }
 
+const COLORS = {
+  background: "#0a0a0a",
+  brand: "#6d28d9",
+  foreground: "#fafafa",
+  muted: "#737373",
+  stripe: "#171717",
+  subtitle: "#a3a3a3",
+} as const;
+
 /** The card `ImageResponse` renders for the site and for each docs page. */
 export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
   <div
     style={{
-      backgroundColor: "#0a0a0a",
-      backgroundImage:
-        "repeating-linear-gradient(-45deg, #171717 0, #171717 1px, transparent 1px, transparent 12px)",
+      backgroundColor: COLORS.background,
+      backgroundImage: `repeating-linear-gradient(-45deg, ${COLORS.stripe} 0, ${COLORS.stripe} 1px, transparent 1px, transparent 12px)`,
       display: "flex",
       flexDirection: "column",
       height: "100%",
@@ -30,20 +38,22 @@ export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
     <div style={{ alignItems: "center", display: "flex", gap: 16 }}>
       <div
         style={{
-          backgroundColor: "#6d28d9",
+          backgroundColor: COLORS.brand,
           height: 20,
           width: 20,
         }}
       />
-      <div style={{ color: "#fafafa", fontSize: 36, fontWeight: 600 }}>{siteConfig.name}</div>
+      <div style={{ color: COLORS.foreground, fontSize: 36, fontWeight: 600 }}>
+        {siteConfig.name}
+      </div>
       {kicker === undefined ? null : (
-        <div style={{ color: "#737373", fontSize: 36 }}>{`/ ${kicker}`}</div>
+        <div style={{ color: COLORS.muted, fontSize: 36 }}>{`/ ${kicker}`}</div>
       )}
     </div>
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div
         style={{
-          color: "#fafafa",
+          color: COLORS.foreground,
           fontSize: 84,
           fontWeight: 700,
           letterSpacing: "-0.03em",
@@ -53,7 +63,7 @@ export const OgCard = ({ title, subtitle, kicker }: OgCardProps) => (
         {title}
       </div>
       {hasContent(subtitle) ? (
-        <div style={{ color: "#a3a3a3", fontSize: 32 }}>{subtitle}</div>
+        <div style={{ color: COLORS.subtitle, fontSize: 32 }}>{subtitle}</div>
       ) : null}
     </div>
   </div>

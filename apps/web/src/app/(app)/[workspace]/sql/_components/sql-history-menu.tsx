@@ -7,6 +7,7 @@ import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 
 import { TimeAgo } from "#/components/app/time-ago.tsx";
+import { RowButton } from "#/components/layout/row-button.tsx";
 
 import type { SqlHistoryEntry } from "./use-sql-history.ts";
 import { MAX_SQL_HISTORY } from "./use-sql-history.ts";
@@ -30,7 +31,7 @@ export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps
         <HistoryIcon />
         History
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 gap-2 p-2">
+      <PopoverContent align="start" padding="sm" className="w-96 gap-2">
         <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">
           The last {MAX_SQL_HISTORY} queries you ran, in this browser
         </p>
@@ -39,10 +40,12 @@ export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps
         ) : (
           <ul className="flex max-h-80 flex-col gap-0.5 overflow-y-auto">
             {history.map((entry) => (
-              <li key={`${entry.ranAt}:${entry.dataSource}:${entry.sql}`}>
-                <button
-                  type="button"
-                  className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              <li
+                key={`${entry.ranAt}:${entry.dataSource}:${entry.sql}`}
+                className="rounded-md hover:bg-muted"
+              >
+                <RowButton
+                  className="w-full"
                   onClick={() => {
                     setOpen(false);
                     onOpen(entry);
@@ -54,7 +57,7 @@ export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps
                   <span className="text-xs text-muted-foreground">
                     {nameOf(entry.dataSource)} · <TimeAgo value={entry.ranAt} />
                   </span>
-                </button>
+                </RowButton>
               </li>
             ))}
           </ul>

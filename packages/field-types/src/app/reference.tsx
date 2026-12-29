@@ -9,6 +9,7 @@ import type {
   FieldValueContext,
 } from "@repo/plugin-sdk/contributions/field-type-app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
 import {
   Command,
   CommandGroup,
@@ -21,6 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { Spinner } from "@repo/ui/components/spinner";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -48,7 +50,10 @@ const ReferenceChip = ({
     <RecordLink
       object={target}
       recordId={recordId}
-      className={`${CHIP_CLASS} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50`}
+      className={cn(
+        CHIP_CLASS,
+        "outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
+      )}
     >
       <Icon name={target.icon} className="size-3 shrink-0 text-muted-foreground" />
       <span className="truncate">{label}</span>
@@ -91,7 +96,7 @@ const RecordPicker = ({
       <CommandList>
         {selectedId === null ? null : (
           <CommandGroup>
-            <CommandItem value="__clear__" onSelect={onClear} className="text-muted-foreground">
+            <CommandItem value="__clear__" onSelect={onClear}>
               <XIcon />
               Clear
             </CommandItem>
@@ -161,7 +166,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
             }
           }}
         >
-          <PopoverContent anchor={anchorRef} align="start" className="w-auto p-0">
+          <PopoverContent anchor={anchorRef} align="start" padding="none" className="w-auto">
             {target ? (
               <RecordPicker
                 target={target}
@@ -175,7 +180,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
                 }}
               />
             ) : (
-              <p className="px-3 py-2 text-sm text-muted-foreground">
+              <p className="px-3 py-2 text-sm text-pretty text-muted-foreground">
                 The linked object isn’t available.
               </p>
             )}
@@ -206,10 +211,10 @@ export const ReferenceEditor = (props: FieldEditorProps) => {
     <div className="flex min-h-8 items-center gap-1 px-2">
       {chip}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger className="rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+        <PopoverTrigger render={<Button variant="ghost" size="tag" />}>
           {recordId === null ? `Link a ${target.labelSingular.toLowerCase()}` : "Change"}
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-auto p-0">
+        <PopoverContent align="start" padding="none" className="w-auto">
           <RecordPicker
             target={target}
             selectedId={recordId}

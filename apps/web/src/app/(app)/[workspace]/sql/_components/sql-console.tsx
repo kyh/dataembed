@@ -11,6 +11,7 @@ import { useStored } from "@repo/ui/hooks/use-stored";
 import { ON_UNLESS_OFF, storedValue } from "@repo/ui/lib/stored";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { SquareTerminalIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -206,8 +207,8 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
           aiOn ? (
             <div className="flex items-center gap-1.5">
               <Switch id="sql-ghost-text" checked={ghost.on} onCheckedChange={setGhost} />
-              <Label htmlFor="sql-ghost-text" className="text-xs font-normal max-md:sr-only">
-                AI suggestions as you type
+              <Label variant="option" htmlFor="sql-ghost-text" className="max-md:sr-only">
+                <span className="text-xs leading-none">AI suggestions as you type</span>
               </Label>
             </div>
           ) : null
@@ -289,7 +290,7 @@ export const SqlConsoleSkeleton = () => (
     <PageHeader icon={ICON} tab={TAB} title={TITLE} />
     <div className="flex flex-col gap-2 px-4 py-3">
       <Skeleton className="h-9 w-56" />
-      <Skeleton className={`${EDITOR_HEIGHT} w-full`} />
+      <Skeleton className={cn(EDITOR_HEIGHT, "w-full")} />
     </div>
   </>
 );

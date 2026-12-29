@@ -100,7 +100,11 @@ export const ShownText = ({ value }: { value: string | DataRef }) => {
   ) : (
     <ReadFallback
       read={shown}
-      loading={<Skeleton className="inline-block h-4 w-24 align-middle" />}
+      loading={
+        <span className="inline-block align-middle">
+          <Skeleton className="h-4 w-24" />
+        </span>
+      }
     />
   );
 };

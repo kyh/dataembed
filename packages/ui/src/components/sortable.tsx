@@ -206,11 +206,18 @@ const SortableItem = ({ value, render, ...props }: SortableItemProps) => {
   return <SortableItemContext value={itemContext}>{element}</SortableItemContext>;
 };
 
+const HANDLE_VARIANTS = {
+  default: "",
+  grip: "rounded p-0.5 text-muted-foreground hover:bg-accent",
+  tab: "absolute inset-y-0 -left-1 z-1 flex w-3 items-center justify-center rounded-sm opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50",
+} as const;
+
 const SortableItemHandle = ({
   className,
   render,
+  variant = "default",
   ...props
-}: useRender.ComponentProps<"button">) => {
+}: useRender.ComponentProps<"button"> & { variant?: keyof typeof HANDLE_VARIANTS }) => {
   const itemContext = React.use(SortableItemContext);
 
   if (!itemContext) {
@@ -223,6 +230,7 @@ const SortableItemHandle = ({
       {
         className: cn(
           "cursor-grab touch-none select-none data-dragging:cursor-grabbing",
+          HANDLE_VARIANTS[variant],
           className,
         ),
         type: "button",

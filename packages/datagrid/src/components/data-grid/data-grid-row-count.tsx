@@ -64,7 +64,7 @@ export const DataGridRowCount = <TData extends RowData>({
             countText
           )}
           {countable && exactCount.counting ? " · counting…" : null}
-          {countable && exactCount.failed ? " · couldn't count, try again" : null}
+          {countable && exactCount.failed ? " · couldn’t count, try again" : null}
           {selectedRowCount > 0 ? ` · ${formatCount(selectedRowCount)} selected` : null}
         </>
       )}

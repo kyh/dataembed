@@ -36,7 +36,7 @@ const TooltipContent = ({
       <TooltipPrimitive.Popup
         data-slot="tooltip-content"
         className={cn(
-          "z-50 inline-flex w-fit max-w-60 origin-(--transform-origin) items-center gap-1.5 rounded-(--control-radius) bg-foreground/92 px-2 py-1 text-xs font-medium text-background shadow-[0_4px_12px_-4px_oklch(0%_0_0/24%)] backdrop-blur-sm duration-140 ease-enter has-data-[slot=kbd]:pr-1 data-[side=bottom]:slide-in-from-top-0.5 data-[side=left]:slide-in-from-right-0.5 data-[side=right]:slide-in-from-left-0.5 data-[side=top]:slide-in-from-bottom-0.5 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-instant:animate-none",
+          "z-50 inline-flex w-fit max-w-60 origin-(--transform-origin) items-center gap-1.5 rounded-(--control-radius) bg-foreground/92 px-2 py-1 text-xs font-medium text-background shadow-tooltip backdrop-blur-sm duration-140 ease-enter has-data-[slot=kbd]:pr-1 data-[side=bottom]:slide-in-from-top-0.5 data-[side=left]:slide-in-from-right-0.5 data-[side=right]:slide-in-from-left-0.5 data-[side=top]:slide-in-from-bottom-0.5 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-instant:animate-none",
           className,
         )}
         {...props}

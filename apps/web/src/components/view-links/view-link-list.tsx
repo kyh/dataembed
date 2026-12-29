@@ -70,7 +70,7 @@ const LinkRow = ({ link, onRevoke }: { link: ViewLink; onRevoke: () => void }) =
           <span className="flex items-center gap-1.5 font-medium">
             {link.name}
             {link.hasPassword ? (
-              <LockIcon className="size-3" aria-label="Needs a password" />
+              <LockIcon className="size-3 shrink-0" aria-label="Needs a password" />
             ) : null}
           </span>
           <span className="text-xs text-muted-foreground">

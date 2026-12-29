@@ -70,15 +70,11 @@ export const Examples = () => (
   <section id="examples">
     <Wrapper className="py-24">
       <Grid className="items-end gap-y-6">
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
           <TwoTone lead="One set of pieces." rest="Whatever your work looks like." />
         </Text>
         <div className="col-span-12 lg:col-span-4 lg:col-start-9">
-          <Text className="text-muted-foreground text-pretty">
+          <Text tone="muted" className="text-pretty">
             Six demos on real public data, all made from the same views, charts and pages you get.
             Open one in your workspace, edit its records, and ask the copilot to change anything
             about it.
@@ -94,7 +90,11 @@ export const Examples = () => (
       <Grid tag="ul" className="mt-12 gap-y-12">
         {EXAMPLES.map((example, index) => (
           <li key={example.title} className="col-span-12 md:col-span-6 lg:col-span-4">
-            <ShaderPanel seed={index + 14} className="h-72 items-start justify-start pr-0 pb-0">
+            <ShaderPanel
+              seed={index + 14}
+              bleed="corner"
+              className="h-72 items-start justify-start"
+            >
               <AppShot
                 src={example.shot}
                 alt={example.alt}
@@ -102,10 +102,10 @@ export const Examples = () => (
                 className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[140%]"
               />
             </ShaderPanel>
-            <Text tag="h3" className="text-foreground mt-6">
+            <Text tag="h3" tone="foreground" className="mt-6">
               {example.title}
             </Text>
-            <Text variant="textSM" className="text-muted-foreground mt-2 max-w-sm text-pretty">
+            <Text variant="textSM" tone="muted" className="mt-2 max-w-sm text-pretty">
               {example.description}
             </Text>
           </li>

@@ -32,10 +32,15 @@ const tabsListVariants = cva(
 
 const TabsList = ({
   className,
+  indicator = "slide",
   variant = "default",
   children,
   ...props
-}: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) => (
+}: TabsPrimitive.List.Props &
+  VariantProps<typeof tabsListVariants> & {
+    /** `none` for tabs that mark the active one themselves. */
+    indicator?: "none" | "slide";
+  }) => (
   <TabsPrimitive.List
     data-slot="tabs-list"
     data-variant={variant}
@@ -43,10 +48,12 @@ const TabsList = ({
     {...props}
   >
     {children}
-    <TabsPrimitive.Indicator
-      data-slot="tabs-indicator"
-      className="absolute top-0 left-0 -z-1 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) rounded-(--control-radius) transition-[translate,width] duration-200 ease-enter group-data-[variant=default]/tabs-list:bg-card group-data-[variant=default]/tabs-list:shadow-(--edge) group-data-[variant=line]/tabs-list:bg-fill-selected dark:group-data-[variant=default]/tabs-list:bg-muted"
-    />
+    {indicator === "slide" ? (
+      <TabsPrimitive.Indicator
+        data-slot="tabs-indicator"
+        className="absolute top-0 left-0 -z-1 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) rounded-(--control-radius) transition-[translate,width] duration-200 ease-enter group-data-[variant=default]/tabs-list:bg-card group-data-[variant=default]/tabs-list:shadow-(--edge) group-data-[variant=line]/tabs-list:bg-fill-selected dark:group-data-[variant=default]/tabs-list:bg-muted"
+      />
+    ) : null}
   </TabsPrimitive.List>
 );
 

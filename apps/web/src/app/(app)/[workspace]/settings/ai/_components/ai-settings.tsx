@@ -47,7 +47,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       </SettingsCard>
       <SettingsCard
         title="Model"
-        description="The copilot, every AI job, and the SQL console's edits and fixes and Ask AI filters run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
+        description="The copilot, every AI job, and the SQL console’s edits and fixes and Ask AI filters run on this model, through the Vercel AI Gateway. Budgets stay in dollars, so a pricier model reaches its budget sooner."
       >
         <AgentModelChoice />
       </SettingsCard>
@@ -59,7 +59,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       </SettingsCard>
       <SettingsCard
         title="Skills"
-        description="Step-by-step procedures your team repeats, one task each. Agents see each skill's name and when to use it, and load its steps only when a task needs them. Yours until an owner or admin saves them for everyone."
+        description="Step-by-step procedures your team repeats, one task each. Agents see each skill’s name and when to use it, and load its steps only when a task needs them. Yours until an owner or admin saves them for everyone."
       >
         <WorkspaceSkills />
       </SettingsCard>
@@ -71,7 +71,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       </SettingsCard>
       <SettingsCard
         title="Usage this month"
-        description="What the workspace's AI use has cost since the month began: copilot threads, AI fills, web finds, automation runs, and the SQL console's and Ask AI's model calls."
+        description="What the workspace’s AI use has cost since the month began: copilot threads, AI fills, web finds, automation runs, and the SQL console’s and Ask AI’s model calls."
       >
         <Suspense fallback={<Skeleton className="h-28" />}>
           <UsageThisMonth />
@@ -80,7 +80,7 @@ export const AiSettings = ({ origin }: { origin: string }) => {
       <SettingsCard
         id={AI_PANEL_IDS.automations}
         title="Automations"
-        description="An automation runs its prompt when an object's records change, on a schedule, or when another service calls its webhook. Its runs are AI use the workspace pays for and act as its maker; changes its own runs make never wake an automation."
+        description="An automation runs its prompt when an object’s records change, on a schedule, or when another service calls its webhook. Its runs are AI use the workspace pays for and act as its maker; changes its own runs make never wake an automation."
       >
         <Suspense fallback={<Skeleton className="h-24" />}>
           <AutomationList />

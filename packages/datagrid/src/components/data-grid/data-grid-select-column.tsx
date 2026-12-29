@@ -22,7 +22,7 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-s-3 top-2 flex size-4 translate-y-[2px] items-center justify-center text-xs text-muted-foreground tabular-nums group-hover:opacity-0 group-has-focus-visible:opacity-0",
+            "pointer-events-none absolute inset-s-3 top-2 flex size-4 translate-y-0.5 items-center justify-center text-xs text-muted-foreground tabular-nums group-hover:opacity-0 group-has-focus-visible:opacity-0",
             checked === true && "opacity-0",
           )}
         >
@@ -35,12 +35,8 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
         render={(buttonProps) => <button type="button" {...buttonProps} />}
         tabIndex={-1}
         checked={checked}
-        className={cn(
-          "relative translate-y-[2px] transition-none hover:border-primary/40",
-          rowNumber !== undefined &&
-            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-checked:opacity-100",
-          className,
-        )}
+        variant={rowNumber === undefined ? "default" : "row"}
+        className={cn("relative translate-y-0.5", className)}
         {...props}
       />
       {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- an invisible hitbox for the checkbox above, which carries its own aria-label */}

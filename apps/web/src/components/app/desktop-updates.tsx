@@ -77,7 +77,7 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
     }
 
     case "error": {
-      toast.error("Couldn't update", {
+      toast.error("Couldn’t update", {
         ...lasting,
         action: offer("Try again", bridge.checkForUpdates),
         description: state.message,

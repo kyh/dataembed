@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { siteButtonVariants } from "#/components/site/site-button.ts";
+import { RetryButton } from "#/components/site/retry-button.tsx";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
 import "./styles/globals.css";
@@ -26,21 +26,13 @@ const GlobalError = ({ error, retry }: GlobalErrorProps) => {
           <div className="bg-muted flex h-full items-center justify-center rounded-xl p-6">
             <div className="bg-background flex w-80 flex-col rounded-xl p-5">
               <span className="text-muted-foreground text-sm">Error</span>
-              <Text tag="h1" variant="textXL" className="mt-6 tracking-tight">
+              <Text tag="h1" variant="textXL" className="mt-6">
                 <TwoTone lead="Something went wrong." rest="The app failed to load." />
               </Text>
-              <Text variant="textSM" className="text-muted-foreground mt-4 text-pretty">
+              <Text variant="textSM" tone="muted" className="mt-4 text-pretty">
                 Trying again usually fixes it.
               </Text>
-              <button
-                type="button"
-                onClick={() => {
-                  retry();
-                }}
-                className={siteButtonVariants({ className: "mt-6", size: "xs" })}
-              >
-                Try again
-              </button>
+              <RetryButton className="mt-6" onRetry={retry} />
             </div>
           </div>
         </div>

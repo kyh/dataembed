@@ -135,7 +135,7 @@ export const ComponentGallery = () => {
           Components
         </span>
       }
-      description="What the copilot and agents build sections from. Each is drawn from the example they're given, over the Power projects demo's projects and developers."
+      description="What the copilot and agents build sections from. Each is drawn from the example they’re given, over the Power projects demo’s projects and developers."
     >
       <ul aria-label="Components" className="grid gap-3 md:grid-cols-2">
         {UI_NODE_TYPES.map((type) => (
@@ -144,7 +144,7 @@ export const ComponentGallery = () => {
       </ul>
       <SettingsGroup
         title="Frames"
-        description="When none of these fits, an agent writes its own HTML in a sandboxed frame. The de- classes style it like the app, on the workspace's theme."
+        description="When none of these fits, an agent writes its own HTML in a sandboxed frame. The de- classes style it like the app, on the workspace’s theme."
       >
         <div className="flex flex-col gap-3 raised p-4">
           <FramePanel body={FRAME_EXAMPLE} context={null} title="Frame styles" />

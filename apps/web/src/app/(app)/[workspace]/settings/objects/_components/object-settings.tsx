@@ -261,15 +261,18 @@ const VisibilityForm = ({ object }: { object: DataObject }) => {
   const id = useId();
 
   return (
-    <FormField orientation="horizontal" className="raised p-4">
-      <ObjectVisibilitySwitch id={id} object={object} />
-      <div className="flex flex-col gap-1">
-        <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
-        <FieldDescription>
-          Hide a table nobody needs to browse: it stays readable and writable, here and for agents.
-        </FieldDescription>
-      </div>
-    </FormField>
+    <div className="raised p-4">
+      <FormField orientation="horizontal">
+        <ObjectVisibilitySwitch id={id} object={object} />
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
+          <FieldDescription>
+            Hide a table nobody needs to browse: it stays readable and writable, here and for
+            agents.
+          </FieldDescription>
+        </div>
+      </FormField>
+    </div>
   );
 };
 

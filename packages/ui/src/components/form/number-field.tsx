@@ -19,7 +19,7 @@ type NumberFieldProps = BoundFieldChrome &
     | "onValueChange"
     | "type"
     | "value"
-  >;
+  > & { inputClassName?: string };
 
 /** A number input bound to its `form.AppField`, holding null while it's empty. */
 export const NumberField = ({
@@ -27,6 +27,7 @@ export const NumberField = ({
   labelClassName,
   description,
   className,
+  inputClassName,
   ...inputProps
 }: NumberFieldProps) => {
   const field = useFieldContext<number | null>();
@@ -41,6 +42,7 @@ export const NumberField = ({
         <Input
           {...bound}
           type="number"
+          className={inputClassName}
           name={field.name}
           value={field.state.value ?? ""}
           onBlur={field.handleBlur}

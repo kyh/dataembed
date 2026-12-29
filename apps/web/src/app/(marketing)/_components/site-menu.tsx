@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { MenuIcon, XIcon } from "lucide-react";
 import Link from "next/link";
@@ -30,9 +31,13 @@ export const SiteMenu = ({ cta, links }: SiteMenuProps) => {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={open ? "Close menu" : "Open menu"}
-        className="text-foreground flex size-8 items-center justify-center rounded-md lg:hidden"
+        render={<Button variant="ghost" size="icon" className="size-8 lg:hidden" />}
       >
-        {open ? <XIcon className="size-5" /> : <MenuIcon className="size-5" />}
+        {open ? (
+          <XIcon className="text-foreground size-5" />
+        ) : (
+          <MenuIcon className="text-foreground size-5" />
+        )}
       </PopoverTrigger>
       <div className="absolute inset-x-0 top-full lg:hidden">
         <Wrapper>
@@ -44,7 +49,9 @@ export const SiteMenu = ({ cta, links }: SiteMenuProps) => {
         anchor={below}
         container={below}
         sideOffset={8}
-        className="bg-card shadow-foreground/5 w-(--anchor-width) gap-10 rounded-xl border border-input p-6 shadow-xl ring-0"
+        variant="panel"
+        padding="xl"
+        className="w-(--anchor-width) gap-10"
       >
         <nav aria-label="Main" className="flex flex-col items-start gap-2">
           {links.map((link) => (

@@ -56,14 +56,10 @@ export const Tailored = () => (
   <section>
     <Wrapper className="py-24">
       <Grid className="items-end gap-y-6">
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
           <TwoTone lead="Same data." rest="Two jobs, two different apps." />
         </Text>
-        <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
+        <Text tone="muted" className="col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
           16,660 problems with New York&apos;s streets, sidewalks and trees, reported over eight
           weeks. Both apps run on the same records, so when the crew clears a tree, the city&apos;s
           open count drops.
@@ -74,7 +70,8 @@ export const Tailored = () => (
           <li key={app.title} className={cn("col-span-12 flex flex-col", app.className)}>
             <ShaderPanel
               seed={index + 18}
-              className={cn("items-start pb-0 sm:px-8 sm:pt-8", app.panelClassName)}
+              bleed="bottom"
+              className={cn("items-start", app.panelClassName)}
             >
               <AppShot
                 src={app.shot}
@@ -98,16 +95,16 @@ export const Tailored = () => (
                 />
               )}
             </ShaderPanel>
-            <Text tag="h3" className="text-foreground mt-6">
+            <Text tag="h3" tone="foreground" className="mt-6">
               {app.title}
             </Text>
-            <Text variant="textSM" className="text-muted-foreground mt-2 max-w-sm text-pretty">
+            <Text variant="textSM" tone="muted" className="mt-2 max-w-sm text-pretty">
               {app.description}
             </Text>
           </li>
         ))}
       </Grid>
-      <Text variant="textSM" className="text-muted-foreground mt-12">
+      <Text variant="textSM" tone="muted" className="mt-12">
         Real reports from{" "}
         <a
           href="https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2020-to-Present/erm2-nwe9"

@@ -85,11 +85,11 @@ const ReadOnlyBadge = ({ object }: { object: DataObject }) => {
 
   return (
     <Popover>
-      <PopoverTrigger className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-normal text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+      <PopoverTrigger render={<Button variant="outline" size="tag" />}>
         <LockIcon className="size-3" aria-hidden="true" />
         Read-only
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 gap-2 text-sm">
+      <PopoverContent align="start" className="w-80 gap-2">
         <p>{refusal.message}</p>
         {fix ? (
           <Link href={fix.href} className="font-medium hover:underline">
@@ -199,7 +199,7 @@ export const ViewHeader = ({
             <span className="flex items-center gap-2.5 font-normal tracking-normal text-subtle-foreground tabular-nums">
               <span
                 aria-hidden="true"
-                className="h-4 w-px bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
+                className="h-4 w-px shrink-0 bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
               />
               {count}
             </span>
@@ -218,8 +218,7 @@ export const ViewHeader = ({
           />
           {add ? (
             <Button
-              size="sm"
-              className="shrink-0 max-sm:w-(--control) max-sm:px-0"
+              size="sm-to-icon"
               loading={add.pending}
               onClick={() => {
                 add.onClick();

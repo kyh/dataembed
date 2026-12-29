@@ -26,6 +26,7 @@ import { CircleAlertIcon, InfoIcon, SparklesIcon, TriangleAlertIcon } from "luci
 import type { ReactNode } from "react";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
+import { TextButton } from "#/components/app/text-button.tsx";
 import { NO_VALUE } from "#/components/charts/measure-text.ts";
 
 import { isNumber, ShownText, useShown } from "./shown-value.tsx";
@@ -207,17 +208,16 @@ const PageLinkOrBuild = ({
   }
 
   return (
-    <button
-      type="button"
+    <TextButton
       title="Not built yet: ask the copilot to build it"
-      className={cn("inline-flex items-center gap-1 text-start", className)}
+      className={className}
       onClick={() => {
         askCopilot(buildPrompt(source, page, build, param));
       }}
     >
       {children}
       <SparklesIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-    </button>
+    </TextButton>
   );
 };
 
@@ -499,7 +499,9 @@ const SpecProgress = ({ node }: { node: UiNodeOf<"progress"> }) => {
 
   return (
     <Progress value={read.data.value} max={read.data.max} className="gap-2">
-      <ProgressLabel className="flex-1 text-sm font-normal">{node.label}</ProgressLabel>
+      <ProgressLabel variant="plain" className="flex-1">
+        {node.label}
+      </ProgressLabel>
       <span className="text-sm text-muted-foreground tabular-nums">
         {percentOf(read.data.value, read.data.max)}
       </span>

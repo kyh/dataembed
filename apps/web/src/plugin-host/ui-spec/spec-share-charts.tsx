@@ -6,7 +6,7 @@ import type { UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { colorAt, percentOf, shadeOf, shareOf } from "@repo/ui/lib/chart-kit";
 import { useMemo } from "react";
 
-import { DonutChart, FlowChart, TreemapChart } from "#/components/charts/dashboard-charts.tsx";
+import { DonutChart, FlowChart, TreemapChart } from "#/components/charts/lazy-charts.tsx";
 import { NO_VALUE } from "#/components/charts/measure-text.ts";
 
 import { formatsOf } from "./spec-format.ts";
@@ -65,7 +65,7 @@ export const SpecSegmentedBar = chartWithRows<UiNodeOf<"segmentedBar">>(({ node,
           <li key={part.label} className="inline-flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="size-2 rounded-full"
+              className="size-2 rounded-full shrink-0"
               style={{ background: part.color }}
             />
             <span>{part.label}</span>

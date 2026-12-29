@@ -85,7 +85,7 @@ const listedOf = (mac: ThisMac) => {
 };
 
 const served = () => {
-  toast.success("This Mac serves this workspace's local databases while the app is open");
+  toast.success("This Mac serves this workspace’s local databases while the app is open");
 };
 
 const pairedWithOf = (mac: ThisMac) => {
@@ -256,7 +256,7 @@ const ThisMacCard = ({
     },
     mutationKey: orpc.bridges.revoke.mutationKey(),
     onSuccess: () => {
-      toast.success("This Mac no longer serves this workspace's databases");
+      toast.success("This Mac no longer serves this workspace’s databases");
     },
   });
 

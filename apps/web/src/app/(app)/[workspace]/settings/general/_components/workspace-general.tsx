@@ -172,7 +172,7 @@ export const WorkspaceGeneral = () => {
       description={
         mayDelete
           ? "Rename the workspace, copy its setup, or delete it."
-          : "The workspace's name and its setup."
+          : "The workspace’s name and its setup."
       }
     >
       {mayRename ? (

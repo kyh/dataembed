@@ -16,6 +16,7 @@ import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
+import { TabNameInput } from "#/components/layout/tab-name-input.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 import type { SqlTab, SqlTabs, SqlTabsAction } from "./use-sql-tabs.ts";
@@ -41,10 +42,10 @@ const TabName = ({
   };
 
   return (
-    <input
+    <TabNameInput
       autoFocus
       aria-label="Tab name"
-      className="h-6.5 w-32 rounded-(--control-radius) bg-field px-2 text-(length:--ui-text) font-medium shadow-(--edge-focus) outline-none"
+      className="w-32"
       maxLength={80}
       value={name}
       onBlur={() => {
@@ -105,15 +106,12 @@ export const SqlTabBar = ({
             : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
-        <SortableItemHandle
-          aria-label={`Reorder ${each.name}`}
-          className="absolute inset-y-0 -left-1 z-1 flex w-3 items-center justify-center rounded-sm opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
+        <SortableItemHandle aria-label={`Reorder ${each.name}`} variant="tab">
           <GripVerticalIcon className="size-3" />
         </SortableItemHandle>
         <TabsTrigger
           value={each.id}
-          className="h-full flex-none text-inherit"
+          className="h-full flex-none"
           onDoubleClick={() => {
             setRenaming(each.id);
           }}
@@ -123,16 +121,17 @@ export const SqlTabBar = ({
             <span className="size-1.5 rounded-full bg-primary" aria-label="Running" />
           ) : null}
         </TabsTrigger>
-        <button
-          type="button"
+        <Button
+          variant="tab"
+          size="icon-2xs"
           aria-label={`Close ${each.name}`}
-          className="-ml-1 mr-0.5 flex size-5 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="mr-0.5 -ml-1"
           onClick={() => {
             onClose(each);
           }}
         >
           <XIcon className="size-3" />
-        </button>
+        </Button>
       </div>
     );
   };
@@ -158,7 +157,8 @@ export const SqlTabBar = ({
               <TabsList
                 variant="line"
                 aria-label="Query tabs"
-                className="h-auto min-w-0 justify-start overflow-x-auto *:data-[slot=tabs-indicator]:hidden"
+                className="h-auto min-w-0 justify-start overflow-x-auto"
+                indicator="none"
                 onKeyDown={(event) => {
                   if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
                     event.preventBaseUIHandler();

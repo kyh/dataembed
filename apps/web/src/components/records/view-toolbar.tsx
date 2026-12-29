@@ -90,21 +90,11 @@ const ViewSaveChip = ({
     case "failed": {
       return (
         <NotSaved reason={status.reason}>
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0 text-destructive"
-            onClick={onRetry}
-          >
+          <Button variant="destructive-link" size="inline" onClick={onRetry}>
             Retry
           </Button>
           <span aria-hidden="true">·</span>
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0 text-destructive"
-            onClick={onDiscard}
-          >
+          <Button variant="destructive-link" size="inline" onClick={onDiscard}>
             Discard
           </Button>
         </NotSaved>
@@ -127,7 +117,6 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
     <TooltipTrigger
       render={<Button variant="ghost" size="xs" onClick={onReset} />}
       aria-label={`Reset the ${part} to everyone's`}
-      className="text-muted-foreground"
     >
       Yours
       <RotateCcwIcon />

@@ -142,7 +142,7 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginSummary }) => {
       {mayToggle || (core && !hasSettings(plugin)) ? null : (
         <AdminOnlyNote>
           {core
-            ? "Only workspace admins can change this plugin's settings."
+            ? "Only workspace admins can change this plugin’s settings."
             : "Only workspace admins can turn this plugin on or off and change its settings."}
         </AdminOnlyNote>
       )}

@@ -269,7 +269,8 @@ const SqlConditionRow = ({
         placeholder="amount > 1000 AND closed_at IS NULL"
         value={condition.sql}
         spellCheck={false}
-        className="col-span-3 h-8 font-mono text-xs"
+        variant="code"
+        className="col-span-3 h-8"
         onChange={(event) => {
           onConditionInput(index, { sql: event.target.value });
         }}
@@ -396,22 +397,25 @@ export const DataGridFilterMenu = ({
           <ListFilterIcon />
           <span className="max-sm:sr-only">Filter</span>
           {activeCount > 0 && (
-            <Badge variant="secondary" className="h-4.5 px-1.5 font-mono text-[10px]">
-              {activeCount}
+            <Badge variant="secondary" size="count" className="h-4.5">
+              <span className="font-mono text-3xs">{activeCount}</span>
             </Badge>
           )}
         </PopoverTrigger>
         <PopoverContent
           align="start"
           aria-labelledby={`${menuId}-title`}
-          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
+          padding="lg"
+          className="w-auto max-w-(--available-width) gap-3.5 sm:min-w-95"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">
               {hasConditions ? "Filters" : "No filters applied"}
             </h4>
             {hasConditions ? null : (
-              <p className="text-sm text-muted-foreground">Add filters to narrow down the rows.</p>
+              <p className="text-sm text-pretty text-muted-foreground">
+                Add filters to narrow down the rows.
+              </p>
             )}
           </div>
           {assist}

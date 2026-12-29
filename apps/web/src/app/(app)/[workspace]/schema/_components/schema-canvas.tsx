@@ -55,7 +55,7 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
           {table.missing ? <Flag tone="warn">Missing</Flag> : null}
           {table.hidden ? <Flag>Hidden</Flag> : null}
         </div>
-        <span className="truncate font-mono text-[11px] text-muted-foreground">{table.table}</span>
+        <span className="truncate font-mono text-2xs text-muted-foreground">{table.table}</span>
       </div>
       {table.fields.length === 0 ? (
         <p className="px-3 text-xs text-muted-foreground" style={{ lineHeight: `${ROW_HEIGHT}px` }}>
@@ -86,7 +86,7 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
               <span className={cn("truncate font-mono", field.isKey && "font-semibold")}>
                 {field.column}
               </span>
-              <span className="ml-auto shrink-0 truncate pl-2 font-mono text-[11px] text-muted-foreground">
+              <span className="ml-auto shrink-0 truncate pl-2 font-mono text-2xs text-muted-foreground">
                 {field.type}
               </span>
               {field.isReference ? (

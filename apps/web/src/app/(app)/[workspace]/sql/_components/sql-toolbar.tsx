@@ -151,7 +151,7 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
         <Button disabled={state.blank} onClick={runHere}>
           <PlayIcon />
           Run
-          <Kbd className="border-current/25 bg-transparent text-inherit opacity-75">{runHint}</Kbd>
+          <Kbd variant="inherit">{runHint}</Kbd>
         </Button>
       )}
     </>

@@ -26,7 +26,7 @@ const AppName = ({ app }: { app: ConnectedApp }) => (
       </Badge>
     ) : (
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        <BadgeCheckIcon className="size-3.5 text-emerald-600" aria-hidden="true" />
+        <BadgeCheckIcon className="size-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
         {app.verifiedDomain}
       </span>
     )}

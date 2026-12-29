@@ -83,7 +83,7 @@ export const SelectOptionsEditor = ({
             <DropdownMenuTrigger
               disabled={disabled}
               aria-label={`Color of ${draft.label || "option"}`}
-              className="flex size-8 shrink-0 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+              render={<Button variant="ghost" size="icon" className="size-8" />}
             >
               <Swatch color={draft.color} />
             </DropdownMenuTrigger>

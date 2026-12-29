@@ -49,15 +49,20 @@ const DropdownMenuGroup = ({ ...props }: MenuPrimitive.Group.Props) => (
 const DropdownMenuLabel = ({
   className,
   inset,
+  variant = "default",
   ...props
 }: MenuPrimitive.GroupLabel.Props & {
   inset?: boolean;
+  /** `row` sits in line with its group's control, as an item's text does. */
+  variant?: "default" | "row";
 }) => (
   <MenuPrimitive.GroupLabel
     data-slot="dropdown-menu-label"
     data-inset={inset}
     className={cn(
-      "px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle-foreground data-inset:pl-8",
+      variant === "default"
+        ? "px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle-foreground data-inset:pl-8"
+        : "text-(length:--ui-text) text-muted-foreground",
       className,
     )}
     {...props}
@@ -79,7 +84,7 @@ const DropdownMenuItem = ({
     data-variant={variant}
     className={cn(
       ITEM,
-      "group/dropdown-menu-item data-inset:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:[&_svg]:text-destructive!",
+      "group/dropdown-menu-item data-inset:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:[&_svg:not([class*='text-'])]:text-destructive",
       className,
     )}
     {...props}
@@ -181,6 +186,27 @@ const DropdownMenuRadioGroup = ({ ...props }: MenuPrimitive.RadioGroup.Props) =>
   <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
 );
 
+/** A menu's segmented control: a few icons in one track, the chosen one raised. */
+const DropdownMenuSegments = ({ className, ...props }: MenuPrimitive.RadioGroup.Props) => (
+  <MenuPrimitive.RadioGroup
+    data-slot="dropdown-menu-segments"
+    className={cn("flex rounded-lg bg-fill-hover p-0.5", className)}
+    {...props}
+  />
+);
+
+const DropdownMenuSegment = ({ className, ...props }: MenuPrimitive.RadioItem.Props) => (
+  <MenuPrimitive.RadioItem
+    data-slot="dropdown-menu-segment"
+    className={cn(
+      ITEM,
+      "size-6 min-h-0 justify-center rounded-(--control-radius) p-0 data-checked:bg-card data-checked:text-foreground data-checked:shadow-(--edge) dark:data-checked:bg-muted touch:min-h-0 [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground",
+      className,
+    )}
+    {...props}
+  />
+);
+
 const DropdownMenuRadioItem = ({
   className,
   children,
@@ -230,6 +256,8 @@ export {
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSegment,
+  DropdownMenuSegments,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubTrigger,

@@ -126,7 +126,7 @@ const MultiSelectEditor = <TData extends RowData>({
         value={search}
         onValueChange={setSearch}
         onKeyDown={onInputKeyDown}
-        placeholder="Search..."
+        placeholder="Search…"
       />
       <CommandList>
         <CommandEmpty>No options found.</CommandEmpty>
@@ -152,7 +152,7 @@ const MultiSelectEditor = <TData extends RowData>({
                 onSelect={() => {
                   draftValues([]);
                 }}
-                className="justify-center text-muted-foreground"
+                className="justify-center"
               >
                 Clear all
               </CommandItem>
@@ -196,7 +196,9 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
           anchor={wrapperRef}
           align="start"
           sideOffset={coverAnchor}
-          className="w-75 gap-0 rounded-none p-0"
+          variant="cell"
+          padding="none"
+          className="w-75 gap-0"
           onKeyDown={onTabKeyDown}
         >
           <MultiSelectEditor

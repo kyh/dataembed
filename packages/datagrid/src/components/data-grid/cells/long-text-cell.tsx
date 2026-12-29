@@ -76,13 +76,16 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
           align="start"
           side="bottom"
           sideOffset={coverAnchor}
-          className="w-100 gap-0 rounded-none p-0"
+          variant="cell"
+          padding="none"
+          className="w-100 gap-0"
           initialFocus={onInitialFocus}
         >
           <Textarea
             aria-label={label}
-            placeholder="Enter text..."
-            className="max-h-75 min-h-37.5 resize-none overflow-y-auto rounded-none border-0 shadow-none focus-visible:ring-1 focus-visible:ring-ring"
+            placeholder="Enter text…"
+            variant="cell"
+            className="max-h-75 min-h-37.5 resize-none overflow-y-auto"
             ref={textareaRef}
             defaultValue={draft?.kind === "value" ? getTextCellValue(draft.value) : value}
             onChange={onTextareaChange}

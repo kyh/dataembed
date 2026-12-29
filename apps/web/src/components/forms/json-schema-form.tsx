@@ -78,7 +78,7 @@ const FieldChecklistControl = ({ fields, disabled, item }: FieldControlProps) =>
                   bound.handleBlur();
                 }}
               />
-              <FieldLabel htmlFor={`${id}-${field.id}`} className="font-normal">
+              <FieldLabel htmlFor={`${id}-${field.id}`} variant="option">
                 {field.label}
               </FieldLabel>
             </FormField>
@@ -172,7 +172,7 @@ export const SchemaFormItemControl = ({ fields, disabled, item }: SchemaFormItem
         <NumberField
           label={item.label}
           description={description}
-          className="[&_input]:w-40"
+          inputClassName="w-40"
           inputMode={item.integer ? "numeric" : "decimal"}
           min={item.minimum ?? undefined}
           max={item.maximum ?? undefined}

@@ -359,7 +359,7 @@ const SourceDetail = ({
       }
       description={
         demo
-          ? "A dataembed demo database of this workspace's own, to edit as you like. It stays until you disconnect it."
+          ? "A dataembed demo database of this workspace’s own, to edit as you like. It stays until you disconnect it."
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={

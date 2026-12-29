@@ -46,7 +46,7 @@ const Step = ({ node, root }: { node: PlanNode; root: PlanNode }) => {
           <span className="font-mono text-xs text-muted-foreground">{node.relation}</span>
         )}
         <span className="ms-auto flex flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground tabular-nums">
-          <span title="Startup and total cost, in the planner's units">
+          <span title="Startup and total cost, in the planner’s units">
             cost {costText.format(node.startupCost)}..{costText.format(node.totalCost)}
           </span>
           <span className={cn(off && "font-medium text-amber-600 dark:text-amber-400")}>

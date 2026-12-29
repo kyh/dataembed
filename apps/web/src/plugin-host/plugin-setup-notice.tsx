@@ -21,17 +21,9 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginNeedingSetup[] }
 
   return (
     <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 font-normal text-muted-foreground [&_svg]:text-amber-500"
-          />
-        }
-      >
-        <TriangleAlertIcon />
-        <span className="hidden md:inline">
+      <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
+        <TriangleAlertIcon className="text-amber-500" />
+        <span className="hidden font-normal md:inline">
           {plugins.length === 1
             ? `${plugins[0]?.name}: not ready`
             : `${plugins.length} plugins aren't ready`}

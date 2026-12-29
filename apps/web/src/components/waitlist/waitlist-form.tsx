@@ -71,12 +71,12 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
               <InputGroupButton
                 type="submit"
                 size="icon-sm"
-                className="size-7 text-subtle-foreground group-has-[input:not(:placeholder-shown)]/input-group:text-foreground hover:text-foreground focus-visible:text-foreground touch:-mr-1 touch:size-9"
+                className="size-7 touch:-mr-1 touch:size-9"
                 aria-label="Join the waitlist"
                 title="Join the waitlist"
                 loading={join.isPending}
               >
-                <CornerDownLeftIcon />
+                <CornerDownLeftIcon className="text-subtle-foreground group-has-[input:not(:placeholder-shown)]/input-group:text-foreground group-hover/button:text-foreground group-focus-visible/button:text-foreground" />
               </InputGroupButton>
             }
           />

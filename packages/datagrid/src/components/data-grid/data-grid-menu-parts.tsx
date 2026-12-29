@@ -107,14 +107,7 @@ export const FieldPicker = <TField extends MenuField>({
   return (
     <Faceted open={open} onOpenChange={setOpen}>
       <FacetedTrigger
-        render={
-          <Button
-            variant="secondary"
-            size="sm"
-            className={cn("font-normal", className)}
-            aria-label="Field"
-          />
-        }
+        render={<Button variant="field" size="sm" className={className} aria-label="Field" />}
       >
         <span className={cn("truncate", !selected && "text-muted-foreground")}>
           {selected?.label ?? "Unknown field"}
@@ -122,7 +115,7 @@ export const FieldPicker = <TField extends MenuField>({
         <ChevronsUpDownIcon className="opacity-50" />
       </FacetedTrigger>
       <FacetedContent className="w-52">
-        <FacetedInput placeholder="Search fields..." />
+        <FacetedInput placeholder="Search fields…" />
         <FacetedList>
           <FacetedEmpty>No fields found.</FacetedEmpty>
           <FacetedGroup>

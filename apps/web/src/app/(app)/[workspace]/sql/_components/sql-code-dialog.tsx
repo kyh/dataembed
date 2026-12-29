@@ -61,7 +61,7 @@ export const SqlCodeDialog = ({
       await navigator.clipboard.writeText(code);
       toast.success("Copied");
     } catch {
-      toast.error("Couldn't copy: select the code and copy it.");
+      toast.error("Couldn’t copy: select the code and copy it.");
     }
   };
 

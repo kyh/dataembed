@@ -166,14 +166,17 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
           align="start"
           anchor={anchor}
           aria-labelledby={`${menuId}-title`}
-          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-72"
+          padding="lg"
+          className="w-auto max-w-(--available-width) gap-3.5 sm:min-w-72"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">
               {hasSorts ? "Sort by" : "No sorting applied"}
             </h4>
             {hasSorts ? null : (
-              <p className="text-sm text-muted-foreground">Add sorting to order the rows.</p>
+              <p className="text-sm text-pretty text-muted-foreground">
+                Add sorting to order the rows.
+              </p>
             )}
           </div>
           {hasSorts && (

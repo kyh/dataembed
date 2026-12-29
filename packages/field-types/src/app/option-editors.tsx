@@ -15,11 +15,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { INLINE_FIELD } from "@repo/ui/lib/inline-field";
 import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
-import { EDITOR_SURFACE } from "./inline-input.tsx";
 import { draftToCommit, unlistedValues } from "./multi-select-draft.ts";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
@@ -44,7 +44,7 @@ export const SelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={cn(EDITOR_SURFACE, "flex h-8 items-center justify-between gap-2")}
+        className={cn(INLINE_FIELD, "flex h-8 items-center justify-between gap-2")}
       >
         {current === "" ? (
           <Empty />
@@ -126,7 +126,7 @@ export const MultiSelectEditor = ({ field, onCommit, value }: FieldEditorProps) 
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
-        className={cn(EDITOR_SURFACE, "flex min-h-8 flex-wrap items-center gap-1 text-left")}
+        className={cn(INLINE_FIELD, "flex min-h-8 flex-wrap items-center gap-1")}
       >
         {selected.length === 0 ? (
           <Empty />

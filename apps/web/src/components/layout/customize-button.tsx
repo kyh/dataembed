@@ -45,11 +45,11 @@ export const CustomizeButton = ({
   return (
     <Button
       ref={button}
-      variant={iconOnly ? "ghost" : "secondary"}
+      variant={iconOnly ? "subtle" : "secondary"}
       size={iconOnly ? "icon-sm" : "sm"}
       aria-label={iconOnly ? label : undefined}
       title={iconOnly ? label : undefined}
-      className={cn("hidden md:inline-flex", iconOnly && "text-subtle-foreground", className)}
+      className={cn("hidden md:inline-flex", className)}
       disabled={mode.kind !== "viewing" || mode.blocked !== null}
       onClick={() => {
         dispatch({ type: "start" });

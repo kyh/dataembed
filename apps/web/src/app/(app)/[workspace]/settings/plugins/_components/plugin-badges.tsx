@@ -36,7 +36,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
   switch (shown.state) {
     case "switching": {
       return (
-        <Badge variant="outline" className="text-muted-foreground">
+        <Badge variant="outline">
           <Spinner data-icon="inline-start" />
           {shown.to === "on" ? "Turning on…" : "Turning off…"}
         </Badge>
@@ -45,7 +45,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
 
     case "disabled": {
       return (
-        <Badge variant="secondary" className="text-muted-foreground">
+        <Badge variant="secondary">
           <PowerOffIcon data-icon="inline-start" />
           Off
         </Badge>
@@ -54,7 +54,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
 
     case "enabled": {
       return (
-        <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
+        <Badge variant="success">
           <CircleCheckIcon data-icon="inline-start" />
           Ready
         </Badge>
@@ -63,7 +63,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
 
     case "needs_configuration": {
       return (
-        <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+        <Badge variant="warning">
           <TriangleAlertIcon data-icon="inline-start" />
           Needs configuration
         </Badge>

@@ -49,6 +49,7 @@ import type { KeyboardEvent } from "react";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { TabNameInput } from "#/components/layout/tab-name-input.tsx";
 import { inOrder } from "#/components/settings/in-order.ts";
 import { useViewLinkMenu } from "#/components/view-links/view-link-menu.tsx";
 import { orpc } from "#/orpc/client.ts";
@@ -108,10 +109,10 @@ const RenameInput = ({
   };
 
   return (
-    <input
+    <TabNameInput
       autoFocus
       aria-label="View name"
-      className="h-6.5 w-36 rounded-(--control-radius) bg-field px-2 text-(length:--ui-text) font-medium shadow-(--edge-focus) outline-none"
+      className="w-36"
       value={name}
       maxLength={80}
       onChange={(event) => {
@@ -326,10 +327,7 @@ export const ViewSwitcher = ({
         )}
       >
         {mayReorder ? (
-          <SortableItemHandle
-            aria-label={`Reorder ${name}`}
-            className="absolute inset-y-0 -left-1 z-1 flex w-3 items-center justify-center rounded-sm opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
+          <SortableItemHandle aria-label={`Reorder ${name}`} variant="tab">
             <GripVerticalIcon className="size-3" />
           </SortableItemHandle>
         ) : null}
@@ -342,7 +340,6 @@ export const ViewSwitcher = ({
                 }
               : undefined
           }
-          className="text-inherit"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{name}</span>
@@ -363,7 +360,7 @@ export const ViewSwitcher = ({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${name} view options`}
-              className="-ml-1.5 mr-0.5 flex size-5 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-fill-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              render={<Button variant="tab" size="icon-2xs" className="mr-0.5 -ml-1.5" />}
             >
               <ChevronDownIcon className="size-3.5" />
             </DropdownMenuTrigger>
@@ -474,7 +471,8 @@ export const ViewSwitcher = ({
             <TabsList
               variant="line"
               aria-label={`${object.labelPlural} views`}
-              className="min-w-0 justify-start overflow-x-auto *:data-[slot=tabs-indicator]:hidden group-data-horizontal/tabs:h-auto"
+              className="min-w-0 justify-start overflow-x-auto group-data-horizontal/tabs:h-auto"
+              indicator="none"
               onKeyDown={(event) => {
                 if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
                   event.preventBaseUIHandler();

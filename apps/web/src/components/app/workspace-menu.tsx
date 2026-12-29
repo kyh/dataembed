@@ -3,6 +3,7 @@
 import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { NotReady } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,8 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuSegment,
+  DropdownMenuSegments,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -64,7 +65,7 @@ const WorkspaceInitial = ({ className, name }: { className?: string; name: strin
   <span
     aria-hidden="true"
     className={cn(
-      "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-[650] tracking-[0.02em] text-primary-foreground shadow-[0_0_0_1px_var(--border)] select-none",
+      "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-2xs font-[650] tracking-[0.02em] text-primary-foreground shadow-[0_0_0_1px_var(--border)] select-none",
       className,
     )}
   >
@@ -139,7 +140,7 @@ const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
             closeOnClick
             render={<Link href={workspacePath(workspace.slug)} onNavigate={onNavigate} />}
           >
-            <WorkspaceInitial name={workspace.name} className="size-5 text-[9px]" />
+            <WorkspaceInitial name={workspace.name} className="size-5 text-4xs" />
             <span className="min-w-0 flex-1 truncate" title={workspace.name}>
               {workspace.name}
             </span>
@@ -193,15 +194,13 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
 
   const initial =
     workspaceName === undefined ? (
-      <Skeleton
-        className={cn("size-7 rounded-full", navStyle === "rail" && "size-5 rounded-[5px]")}
-      />
+      <Skeleton className={cn("size-7 rounded-full", navStyle === "rail" && "size-5 rounded-sm")} />
     ) : (
       <WorkspaceInitial
         name={workspaceName}
         className={
           navStyle === "rail"
-            ? "size-5 rounded-[5px] text-[10px] dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
+            ? "size-5 rounded-sm text-3xs dark:bg-transparent dark:text-foreground dark:shadow-[inset_0_0_0_1px_var(--border)]"
             : undefined
         }
       />
@@ -216,7 +215,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`${workspaceName ?? "Workspace"} and ${person}: workspace and account`}
-          className="flex size-7 items-center justify-center rounded-md touch:size-10 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-fill-selected"
+          render={<Button variant="ghost" size="icon-sm" className="touch:size-10" />}
         >
           {initial}
         </DropdownMenuTrigger>
@@ -267,29 +266,29 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             <UserIcon />
             Account
           </DropdownMenuLinkItem>
-          <DropdownMenuGroup className="flex h-8 items-center gap-2.25 pr-1 pl-2.5">
-            <SunMoonIcon aria-hidden="true" className="size-3.75 shrink-0 text-subtle-foreground" />
-            <DropdownMenuLabel className="flex-1 p-0 text-(length:--ui-text) font-normal text-muted-foreground">
-              Theme
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={theme}
-              onValueChange={setTheme}
-              className="flex rounded-lg bg-fill-hover p-0.5"
-            >
-              {THEMES.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  aria-label={option.label}
-                  title={option.label}
-                  closeOnClick={false}
-                  className="size-6 min-h-0 justify-center rounded-(--control-radius) p-0 data-checked:bg-card data-checked:shadow-(--edge) dark:data-checked:bg-muted touch:min-h-0 [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground *:data-[slot=dropdown-menu-radio-item-indicator]:hidden"
-                >
-                  <option.icon />
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+          <DropdownMenuGroup>
+            <div className="flex h-8 items-center gap-2.25 pr-1 pl-2.5">
+              <SunMoonIcon
+                aria-hidden="true"
+                className="size-3.75 shrink-0 text-subtle-foreground"
+              />
+              <DropdownMenuLabel variant="row" className="flex-1">
+                Theme
+              </DropdownMenuLabel>
+              <DropdownMenuSegments value={theme} onValueChange={setTheme}>
+                {THEMES.map((option) => (
+                  <DropdownMenuSegment
+                    key={option.value}
+                    value={option.value}
+                    aria-label={option.label}
+                    title={option.label}
+                    closeOnClick={false}
+                  >
+                    <option.icon />
+                  </DropdownMenuSegment>
+                ))}
+              </DropdownMenuSegments>
+            </div>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DesktopNotificationsToggle />

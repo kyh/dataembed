@@ -43,7 +43,7 @@ const CommandDialog = ({
   <Dialog {...props}>
     <DialogContent
       className={cn(
-        "top-[15vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-2 max-sm:bottom-auto max-sm:max-w-[calc(100%-1rem)] max-sm:rounded-2xl max-sm:p-0 sm:max-w-150!",
+        "top-[15vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:p-0 sm:max-w-150",
         className,
       )}
       showCloseButton={showCloseButton}
@@ -62,11 +62,11 @@ const CommandInput = ({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) => (
   <div data-slot="command-input-wrapper" className="border-b">
-    <InputGroup className="h-12! rounded-none! bg-transparent! shadow-none! *:data-[slot=input-group-addon]:pl-3.5!">
+    <InputGroup variant="command">
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          "w-full pr-4.5 pl-2.5 text-[14.5px] outline-hidden placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50",
+          "w-full pr-4.5 pl-2.5 text-search outline-hidden placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
         {...props}
@@ -80,12 +80,18 @@ const CommandInput = ({
 
 const CommandList = ({
   className,
+  edge = "hard",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List>) => (
+}: React.ComponentProps<typeof CommandPrimitive.List> & {
+  /** How the list ends: cut off, or fading out over its last rows. */
+  edge?: "fade" | "hard";
+}) => (
   <CommandPrimitive.List
     data-slot="command-list"
     className={cn(
       "glide no-scrollbar max-h-97.5 scroll-py-1.5 overflow-x-hidden overflow-y-auto pt-1.5 pb-2 outline-none",
+      edge === "fade" &&
+        "pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)]",
       className,
     )}
     {...props}

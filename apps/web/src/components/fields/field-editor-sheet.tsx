@@ -250,7 +250,7 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
           </form.Field>
         </FieldGroup>
       </div>
-      <SheetFooter className="flex-row items-center justify-end border-t">
+      <SheetFooter variant="divided" className="flex-row items-center justify-end">
         {deleteField ? (
           <Button
             type="button"

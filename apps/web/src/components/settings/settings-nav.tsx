@@ -17,7 +17,7 @@ const WaitingApprovals = () => {
   const waiting = useWaitingApprovals();
 
   return waiting > 0 ? (
-    <Badge className="h-4 px-1.5 tabular-nums">
+    <Badge size="count">
       {waiting}
       <span className="sr-only"> waiting for approval</span>
     </Badge>

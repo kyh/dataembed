@@ -41,7 +41,7 @@ export const CopyButton = ({
       await navigator.clipboard.writeText(value);
       setCopied(true);
     } catch {
-      toast.error("Couldn't copy. Select the text and copy it instead.");
+      toast.error("Couldn’t copy. Select the text and copy it instead.");
     }
   };
 

@@ -82,7 +82,7 @@ const Shared = async ({ params }: Pick<PageProps<"/share/[token]">, "params">) =
   switch (shown.kind) {
     case "gone": {
       return (
-        <Notice title="This link isn't available">
+        <Notice title="This link isn’t available">
           It may have expired or been turned off. Ask whoever shared it for a new one.
         </Notice>
       );

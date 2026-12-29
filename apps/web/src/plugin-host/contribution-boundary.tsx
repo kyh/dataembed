@@ -14,7 +14,7 @@ const ContributionCrashed = ({ onRetry, title }: { onRetry: () => void; title: s
     <TriangleAlertIcon className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
     <span>{title} couldn&apos;t load</span>
     <span aria-hidden="true">·</span>
-    <Button variant="link" size="sm" className="h-auto p-0" onClick={onRetry}>
+    <Button variant="link" size="inline-sm" onClick={onRetry}>
       <RotateCwIcon aria-hidden="true" />
       Retry
     </Button>

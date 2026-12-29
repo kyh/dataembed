@@ -51,7 +51,7 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
     <DataGridCellWrapper<TData> {...props} ref={wrapperRef} onKeyDown={onTabKeyDown}>
       {isEditing ? (
         <Select value={value} onValueChange={onValueChange} open onOpenChange={onOpenChange}>
-          <SelectTrigger className="size-full items-start border-none p-0 shadow-none focus-visible:ring-0 dark:bg-transparent [&>svg]:hidden">
+          <SelectTrigger variant="cell" className="size-full">
             {badge}
           </SelectTrigger>
           <SelectContent

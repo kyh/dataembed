@@ -4,6 +4,8 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { FieldEditorProps } from "@repo/plugin-sdk/contributions/field-type-app";
 import { Button } from "@repo/ui/components/button";
 import { FieldError } from "@repo/ui/components/field";
+import { Textarea } from "@repo/ui/components/textarea";
+import { INLINE_FIELD } from "@repo/ui/lib/inline-field";
 import { cn } from "cn";
 import { useId, useRef, useState } from "react";
 import type { ChangeEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
@@ -18,9 +20,6 @@ import type {
 } from "./edit-session.ts";
 import { inputOf, step, VIEWING, viewOf } from "./edit-session.ts";
 
-export const EDITOR_SURFACE =
-  "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-[background-color,box-shadow] duration-140 hover:bg-fill-hover focus-visible:bg-field focus-visible:shadow-(--edge-focus) aria-invalid:shadow-(--edge-invalid) aria-busy:text-muted-foreground";
-
 type TextElement = HTMLInputElement | HTMLTextAreaElement;
 
 const keepFocus = (event: MouseEvent) => {
@@ -28,7 +27,7 @@ const keepFocus = (event: MouseEvent) => {
 };
 
 const NoticeButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <Button variant="link" size="xs" className="h-auto p-0" onMouseDown={keepFocus} onClick={onClick}>
+  <Button variant="link" size="inline" onMouseDown={keepFocus} onClick={onClick}>
     {children}
   </Button>
 );
@@ -59,7 +58,7 @@ const EditNotice = ({
     case "changed": {
       return (
         <div id={id} className="flex flex-wrap items-center gap-x-2 px-2">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-pretty text-muted-foreground">
             Changed while you were typing. Enter keeps yours.
           </p>
           <NoticeButton onClick={onDiscard}>Use new value</NoticeButton>
@@ -182,18 +181,14 @@ const InlineInput = ({
   return (
     <div className="flex min-w-0 flex-col gap-1" onBlur={onBlur}>
       {input.element === "textarea" ? (
-        <textarea
-          ref={areaRef}
-          {...shared}
-          className={cn(EDITOR_SURFACE, "field-sizing-content min-h-8 resize-none")}
-        />
+        <Textarea ref={areaRef} {...shared} variant="inline" className="min-h-8 resize-none" />
       ) : (
         <input
           ref={inputRef}
           {...shared}
           type={input.type}
           inputMode={input.inputMode}
-          className={cn(EDITOR_SURFACE, "h-8 placeholder:text-muted-foreground/60")}
+          className={cn(INLINE_FIELD, "h-8 placeholder:text-muted-foreground/60")}
         />
       )}
       <EditNotice id={noticeId} notice={notice} onDiscard={discard} />

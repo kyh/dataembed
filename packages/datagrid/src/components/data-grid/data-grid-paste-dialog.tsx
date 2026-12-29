@@ -64,7 +64,7 @@ const PasteDialog = <TData extends RowData>({ paste, table }: PasteDialogProps<T
           value={choice}
           onValueChange={setChoice}
           disabled={isAdding}
-          className="gap-3 py-1"
+          className="my-1 gap-3"
         >
           {options.map((option) => (
             <div key={option.value} className="flex items-start gap-3">

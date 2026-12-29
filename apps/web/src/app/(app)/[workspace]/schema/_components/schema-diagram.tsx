@@ -120,7 +120,13 @@ export const SchemaDiagram = () => {
         <SchemaBody diagram={diagram.data} />
       ) : (
         <div className="flex flex-1 flex-col">
-          <ReadFallback read={diagram} loading={<CanvasSkeleton />} className="p-6" />
+          {diagram.kind === "loading" ? (
+            <CanvasSkeleton />
+          ) : (
+            <div className="p-6">
+              <ReadFallback read={diagram} />
+            </div>
+          )}
         </div>
       )}
     </>

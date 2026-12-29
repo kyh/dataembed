@@ -161,7 +161,7 @@ const ProfileDetails = ({ profile }: { profile: WorkspaceProfile }) => (
     <p>
       MCP servers:{" "}
       {profile.mcpServers === undefined
-        ? "all the workspace's"
+        ? "all the workspace’s"
         : profile.mcpServers.join(", ") || "none"}
     </p>
   </div>
@@ -343,8 +343,10 @@ export const WorkspacePluginPage = ({
               badges={
                 <>
                   <Badge variant="secondary">Profile</Badge>
-                  <Badge variant="outline" className="font-mono">
-                    {plugin.id}/{profile.id}
+                  <Badge variant="outline">
+                    <span className="font-mono">
+                      {plugin.id}/{profile.id}
+                    </span>
                   </Badge>
                 </>
               }
