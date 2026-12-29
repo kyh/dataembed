@@ -1,6 +1,7 @@
 @import "@repo/ui/globals.css";
 @import "@repo/datagrid/styles.css";
-@import "fumadocs-ui/css/black.css";
+/* The docs on our own tokens, light and dark. */
+@import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 /* Streamdown's keyframes for the copilot's word-by-word reveal (`animated` in CopilotMarkdown).
    Imported here rather than by the component, so node tests never load CSS. */
