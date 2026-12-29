@@ -23,7 +23,7 @@ const HeroCta = () =>
     <div className="mt-8 flex max-w-md flex-col gap-3">
       <WaitlistCta />
       <Text variant="textSM" className="text-muted-foreground text-pretty">
-        Invite-only for now. Invited, or let in?{" "}
+        Leave your email to join the waitlist. Invited, or let in?{" "}
         <Link href="/auth/register" className={INLINE_LINK}>
           Create your account
         </Link>
@@ -45,7 +45,7 @@ const HeroCta = () =>
     </div>
   );
 
-const CTA_SHELL = <div className="mt-8 min-h-22" />;
+const CTA_SHELL = <div className="mt-8 min-h-22 touch:min-h-24" />;
 
 export const Hero = () => (
   <section>

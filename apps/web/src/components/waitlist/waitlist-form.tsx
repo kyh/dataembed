@@ -1,10 +1,11 @@
 "use client";
 
 import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
-import { Button } from "@repo/ui/components/button";
+import { InputGroupButton } from "@repo/ui/components/input-group";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
+import { CornerDownLeftIcon, MailIcon } from "lucide-react";
 import { useState } from "react";
 
 import { orpc } from "#/orpc/client.ts";
@@ -42,7 +43,7 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
 
   return (
     <form
-      className={className}
+      className={cn("[--field-height:2.25rem] touch:[--field-height:2.75rem]", className)}
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -62,10 +63,19 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
             autoComplete="email"
             autoCorrect="off"
             required
-            attached={
-              <Button type="submit" loading={join.isPending} className="active:scale-100">
-                Join the waitlist
-              </Button>
+            startAddon={<MailIcon />}
+            endAddon={
+              <InputGroupButton
+                type="submit"
+                variant="default"
+                size="icon-sm"
+                className="size-7 touch:size-9"
+                aria-label="Join the waitlist"
+                title="Join the waitlist"
+                loading={join.isPending}
+              >
+                <CornerDownLeftIcon />
+              </InputGroupButton>
             }
           />
         )}
