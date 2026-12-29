@@ -8,7 +8,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { useSetPageContext } from "#/components/app/page-context.tsx";
-import { PageHeader } from "#/components/app/page-header.tsx";
+import { PageTab } from "#/components/app/page-tab.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { CustomizeButton } from "#/components/layout/customize-button.tsx";
 import { LayoutJustMeChip } from "#/components/layout/just-me-chip.tsx";
@@ -26,8 +26,6 @@ const HOME: LayoutTarget = { surface: "home" };
 
 const parseOptions = panelOptionsParser([]);
 
-const HOME_TAB = { icon: "house", title: "Home" };
-
 const SectionSkeleton = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col gap-2">
     <Skeleton className="h-5 w-24" />
@@ -39,7 +37,7 @@ const FEED_ROWS = [1, 2, 3, 4, 5];
 
 export const HomeSkeleton = () => (
   <>
-    <PageHeader title="Home" tab={HOME_TAB} />
+    <PageTab icon="house" title="Home" />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
         <Skeleton className="h-7 w-48" />
@@ -88,22 +86,17 @@ export const Home = () => {
 
   return (
     <LayoutEditorProvider editor={editor}>
-      <PageHeader
-        title="Home"
-        tab={HOME_TAB}
-        actions={
-          <>
-            <LayoutJustMeChip />
-            <CustomizeButton />
-          </>
-        }
-      />
+      <PageTab icon="house" title="Home" />
       <LayoutEditorToolbar />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <div>
-          <h2 className="text-xl leading-7 font-[600] tracking-[-0.025em] text-balance">
-            {workspace.name}
-          </h2>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h1 className="min-w-0 flex-1 text-xl leading-7 font-[600] tracking-[-0.025em] text-balance wrap-anywhere">
+              {workspace.name}
+            </h1>
+            <LayoutJustMeChip />
+            <CustomizeButton />
+          </div>
           <p className="mt-0.5 text-(length:--ui-text) text-muted-foreground">
             {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
           </p>
