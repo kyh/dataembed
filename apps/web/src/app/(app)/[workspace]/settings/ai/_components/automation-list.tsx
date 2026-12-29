@@ -1,7 +1,6 @@
 "use client";
 
 import type { Automation } from "@repo/contract/automation/automation-schema";
-import type { Job } from "@repo/contract/job/job-schema";
 import { pluralize } from "@repo/contract/text";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
@@ -13,45 +12,20 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { CopyButton } from "#/components/app/code-snippet.tsx";
-import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AutomationDialog } from "#/components/automations/automation-dialog.tsx";
 import { automationTriggerSummary } from "#/components/automations/automation-trigger-summary.ts";
 import { EmptyNote, SettingsTable } from "#/components/settings/settings-table.tsx";
 import { orpc } from "#/orpc/client.ts";
 
-const RUN_STATUS_LABELS = {
-  cancelled: "Cancelled",
-  done: "Done",
-  failed: "Failed",
-  outOfBudget: "Out of budget",
-  running: "Running",
-  stopping: "Stopping",
-} as const satisfies Record<Job["status"], string>;
+import { AutomationRunOutcome } from "./automation-run-outcome.tsx";
+import { AutomationRunsDialog } from "./automation-runs-dialog.tsx";
 
 const STATUS_LABELS = {
   active: "Active",
   maker_left: "Maker left",
   paused: "Paused",
 } as const satisfies Record<Automation["status"], string>;
-
-const LastRun = ({ run }: { run: Job | null }) => {
-  if (run === null) {
-    return <span className="text-muted-foreground">Never</span>;
-  }
-
-  const failed = run.status === "failed" || run.status === "outOfBudget";
-
-  return (
-    <div className="flex flex-col">
-      <span className={cn(failed && "text-destructive")}>{RUN_STATUS_LABELS[run.status]}</span>
-      <TimeAgo
-        value={"endedAt" in run ? run.endedAt : run.createdAt}
-        className="text-xs whitespace-nowrap text-muted-foreground"
-      />
-    </div>
-  );
-};
 
 const TriggerCell = ({ automation }: { automation: Automation }) => {
   const { trigger } = automation;
@@ -132,7 +106,14 @@ const AutomationRow = ({
       </td>
       <td className="py-3 pr-3 align-top">{automation.owner ?? "A former member"}</td>
       <td className="py-3 pr-3 align-top">
-        <LastRun run={automation.lastRun} />
+        {automation.lastRun === null ? (
+          <span className="text-muted-foreground">Never</span>
+        ) : (
+          <div className="flex flex-col items-start gap-1">
+            <AutomationRunOutcome run={automation.lastRun} />
+            <AutomationRunsDialog automation={automation} />
+          </div>
+        )}
       </td>
       <td className="py-3 text-right align-top">
         {automation.canEdit ? (

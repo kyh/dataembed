@@ -219,9 +219,6 @@ export const deleteThread = async (
   return toThread(row);
 };
 
-export const getThread = async (workspace: WorkspaceContext, threadId: string) =>
-  toThread(await ownThread(workspace, threadId));
-
 export const listThreads = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()

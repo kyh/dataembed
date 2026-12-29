@@ -207,7 +207,6 @@ describe("the agent surface", () => {
       "mcpServers.update",
       "threads.delete",
       "threads.events",
-      "threads.get",
       "threads.interrupt",
       "threads.list",
       "threads.sendMessage",
@@ -216,7 +215,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
 
-    assert.equal(excluded.size, 28);
+    assert.equal(excluded.size, 27);
     assert.equal(AGENT_TOOLS.length, 103);
 
     for (const operation of excludedOperations()) {

@@ -42,6 +42,7 @@
     "./run-in-order": "./src/run-in-order.ts",
     "./saved-query/*": "./src/saved-query/*.ts",
     "./sql/*": "./src/sql/*.ts",
+    "./surface-parity": "./src/surface-parity.ts",
     "./text": "./src/text.ts",
     "./thread/*": "./src/thread/*.ts",
     "./theme/*": "./src/theme/*.ts",

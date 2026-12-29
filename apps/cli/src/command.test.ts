@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
+import { procedureNameOf } from "@repo/contract/procedure-path";
+
 import { requestFor } from "./command.ts";
 
 const env = {
@@ -16,6 +19,17 @@ test("a plugin preview is the same authenticated operation as a script's", async
   assert.equal(request.headers.get("authorization"), "Bearer test-key");
   assert.equal(request.redirect, "error");
   assert.deepEqual(await request.json(), { workspace: "one", manifest: { id: "ws-sales" } });
+});
+
+test("every agent tool is a command that calls its /api/v1 operation, and no other procedure is", () => {
+  for (const { path } of agentCatalog()) {
+    const { url } = requestFor(procedureNameOf(path), "{}", env);
+    assert.equal(url, `https://example.com/api/v1/${path.join("/")}`);
+  }
+
+  for (const { path } of excludedOperations()) {
+    assert.throws(() => requestFor(procedureNameOf(path), "{}", env), /Unknown/u);
+  }
 });
 
 test("rejects person-only operations, workspace switches and remote plaintext before sending a key", () => {
