@@ -71,7 +71,7 @@ export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
             <Button
               key={prompt}
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               className="rounded-full"
               onClick={() => {

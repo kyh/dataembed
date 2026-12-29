@@ -44,7 +44,7 @@ const TabName = ({
     <input
       autoFocus
       aria-label="Tab name"
-      className="h-6.5 w-32 rounded-md border border-input bg-field px-2 text-[12.5px] font-medium outline-none focus-visible:border-ring"
+      className="h-6.5 w-32 rounded-(--control-radius) bg-field px-2 text-(length:--ui-text) font-medium shadow-(--edge-focus) outline-none"
       maxLength={80}
       value={name}
       onBlur={() => {
@@ -99,10 +99,10 @@ export const SqlTabBar = ({
     return (
       <div
         className={cn(
-          "group/tab relative flex h-6.5 shrink-0 items-center rounded-md",
+          "group/tab relative flex h-7 shrink-0 items-center rounded-(--control-radius) transition-colors duration-90",
           active
             ? "bg-fill-selected text-foreground"
-            : "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
+            : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
         )}
       >
         <SortableItemHandle
@@ -113,7 +113,7 @@ export const SqlTabBar = ({
         </SortableItemHandle>
         <TabsTrigger
           value={each.id}
-          className="h-full flex-none text-inherit group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent"
+          className="h-full flex-none text-inherit"
           onDoubleClick={() => {
             setRenaming(each.id);
           }}
@@ -158,7 +158,7 @@ export const SqlTabBar = ({
               <TabsList
                 variant="line"
                 aria-label="Query tabs"
-                className="h-auto min-w-0 justify-start gap-0.5 overflow-x-auto p-0"
+                className="h-auto min-w-0 justify-start overflow-x-auto *:data-[slot=tabs-indicator]:hidden"
                 onKeyDown={(event) => {
                   if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
                     event.preventBaseUIHandler();

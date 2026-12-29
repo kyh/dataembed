@@ -263,7 +263,7 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
                 ))}
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   className="w-fit"
                   disabled={busy || headers.state.value.length >= 10}

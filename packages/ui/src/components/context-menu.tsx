@@ -1,6 +1,7 @@
 "use client";
 
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
+import { LIST_POPUP } from "@repo/ui/lib/popup";
 import { cn } from "cn";
 
 const ContextMenu = ({ ...props }: ContextMenuPrimitive.Root.Props) => (
@@ -17,10 +18,7 @@ const ContextMenuContent = ({ className, ...props }: ContextMenuPrimitive.Popup.
     <ContextMenuPrimitive.Positioner className="isolate z-50 outline-none">
       <ContextMenuPrimitive.Popup
         data-slot="context-menu-content"
-        className={cn(
-          "z-50 max-h-(--available-height) min-w-48 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-input bg-popover p-1 text-popover-foreground shadow-pop duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95",
-          className,
-        )}
+        className={cn(LIST_POPUP, "min-w-48", className)}
         {...props}
       />
     </ContextMenuPrimitive.Positioner>

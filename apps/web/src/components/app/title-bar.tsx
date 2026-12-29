@@ -22,10 +22,10 @@ import { useSidebar } from "./sidebar-provider.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
 const NAV_BUTTON =
-  "flex h-6.5 w-6.25 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
+  "flex size-6 shrink-0 items-center justify-center rounded-(--control-radius) text-muted-foreground transition-[background-color,color,scale] duration-140 ease-enter outline-none hover:bg-fill-hover hover:text-foreground active:scale-94 focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
 
 const END_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-fill-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5";
+  "flex size-7 shrink-0 items-center justify-center rounded-(--control-radius) text-muted-foreground transition-[background-color,color,scale] duration-140 ease-enter outline-none hover:bg-fill-hover hover:text-foreground active:scale-94 focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.75";
 
 const StripButton = ({
   children,
@@ -77,9 +77,9 @@ const StripTab = ({
 }) => (
   <div
     className={cn(
-      "group flex h-7 w-40 min-w-26 shrink items-center rounded-lg pr-1",
+      "group flex h-7 w-40 min-w-26 shrink items-center rounded-(--control-radius) pr-1 transition-colors duration-90",
       active
-        ? "bg-fill-selected text-foreground"
+        ? "bg-background text-foreground shadow-(--edge)"
         : "text-muted-foreground hover:bg-fill-hover hover:text-foreground",
     )}
   >
@@ -87,7 +87,7 @@ const StripTab = ({
       href={tab.href}
       aria-current={active ? "page" : undefined}
       title={tab.title}
-      className="flex h-full min-w-0 flex-1 items-center gap-1.75 rounded-lg pr-1 pl-2.25 text-[12.5px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="flex h-full min-w-0 flex-1 items-center gap-1.75 rounded-(--control-radius) pr-1 pl-2.25 text-(length:--ui-text) font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {tab.icon === undefined ? null : (
         <Icon
@@ -134,7 +134,7 @@ const StripTabs = () => {
     <>
       <nav
         aria-label="Open pages"
-        className="flex h-full min-w-0 shrink items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+        className="flex h-full min-w-0 shrink items-center gap-0.5 overflow-x-auto px-px [scrollbar-width:none]"
       >
         {tabs.map((tab) => (
           <StripTab

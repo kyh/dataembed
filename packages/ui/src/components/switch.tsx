@@ -12,14 +12,14 @@ const Switch = ({
     data-slot="switch"
     data-size={size}
     className={cn(
-      "peer group/switch relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ease-enter outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-2 aria-invalid:ring-destructive/40 data-[size=default]:h-4.5 data-[size=default]:w-7.5 data-[size=sm]:h-4 data-[size=sm]:w-6.5 data-checked:bg-primary data-unchecked:bg-input data-disabled:cursor-not-allowed data-disabled:opacity-45",
+      "peer group/switch relative inline-flex shrink-0 items-center rounded-full bg-foreground/14 p-0.5 [--switch-h:1.25rem] [--switch-w:2rem] h-(--switch-h) w-(--switch-w) transition-colors duration-200 outline-none after:absolute after:-inset-x-3 after:-inset-y-2 hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-2 aria-invalid:ring-destructive/40 data-[size=sm]:[--switch-h:1rem] data-[size=sm]:[--switch-w:1.625rem] data-checked:bg-primary data-checked:hover:bg-primary/90 data-disabled:cursor-not-allowed data-disabled:opacity-50 touch:[--switch-h:1.5rem] touch:[--switch-w:2.5rem] touch:data-[size=sm]:[--switch-h:1.25rem] touch:data-[size=sm]:[--switch-w:2.125rem]",
       className,
     )}
     {...props}
   >
     <SwitchPrimitive.Thumb
       data-slot="switch-thumb"
-      className="pointer-events-none block rounded-full bg-white data-checked:bg-primary-foreground shadow-[0_1px_2px_oklch(0%_0_0/20%),0_0_0_0.5px_oklch(0%_0_0/6%)] transition-transform duration-150 ease-standard group-data-[size=default]/switch:size-3.5 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-3 group-data-[size=sm]/switch:data-checked:translate-x-2.5 data-unchecked:translate-x-0 dark:shadow-none dark:data-unchecked:bg-muted-foreground"
+      className="pointer-events-none block h-[calc(var(--switch-h)-0.25rem)] w-[calc(var(--switch-h)-0.25rem)] rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/18%),0_0_0_0.5px_oklch(0%_0_0/4%)] transition-[translate,width] duration-260 ease-enter group-active/switch:w-[calc(var(--switch-h)+0.0625rem)] data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h))] group-active/switch:data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h)-0.3125rem)] dark:data-checked:bg-primary-foreground"
     />
   </SwitchPrimitive.Root>
 );

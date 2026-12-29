@@ -123,9 +123,8 @@ const DataGridHeaderImpl = <TData extends RowData>({
 
               const cornerClassName = cn(
                 rowIndex === 0 && {
-                  "rounded-se-[calc(var(--radius-md)-1px)]":
-                    colIndex === headerGroup.headers.length - 1,
-                  "rounded-ss-[calc(var(--radius-md)-1px)]": colIndex === 0,
+                  "rounded-se-[var(--radius-card)]": colIndex === headerGroup.headers.length - 1,
+                  "rounded-ss-[var(--radius-card)]": colIndex === 0,
                 },
               );
 

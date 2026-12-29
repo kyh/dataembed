@@ -14,7 +14,7 @@ import type { BesideState } from "./beside-provider.tsx";
 import { useBeside } from "./beside-provider.tsx";
 
 const DOCK =
-  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-lg border bg-background shadow-[inset_0_1px_0_var(--highlight)] md:mr-2 md:mb-2 md:flex lg:w-[26rem]";
+  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-card bg-background shadow-(--edge) md:mr-2 md:mb-2 md:flex lg:w-[26rem]";
 
 const BesideOccupant = ({
   beside: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },

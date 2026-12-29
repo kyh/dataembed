@@ -48,8 +48,7 @@ interface SelectOptionBadgeProps extends Omit<React.ComponentProps<"span">, "col
 }
 
 /**
- * A select/multi-select value chip, as Yoji's tag: a hairline pill, the label muted, its option's
- * color as a dot before it.
+ * A select/multi-select value chip: the soft badge, with its option's color as a dot before it.
  */
 export const SelectOptionBadge = ({
   children,
@@ -60,13 +59,13 @@ export const SelectOptionBadge = ({
   <span
     data-slot="select-option-badge"
     className={cn(
-      badgeVariants({ variant: "outline" }),
-      "h-5.5 max-w-full gap-1.25 bg-fill-hover px-2 text-foreground",
+      badgeVariants({ variant: "secondary" }),
+      "max-w-full pl-1.5 font-normal text-foreground",
       className,
     )}
     {...props}
   >
-    {color === null ? null : <SelectOptionDot color={color} className="size-[7px]" />}
+    {color === null ? null : <SelectOptionDot color={color} />}
     <span className="truncate">{children}</span>
   </span>
 );

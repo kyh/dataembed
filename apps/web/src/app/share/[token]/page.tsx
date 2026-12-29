@@ -39,11 +39,9 @@ const SharedTable = ({ shown }: { shown: Extract<SharedView, { kind: "open" }> }
       </p>
     </header>
     {shown.rows.length === 0 ? (
-      <p className="rounded-md border p-8 text-center text-sm text-muted-foreground">
-        No records to show.
-      </p>
+      <p className="raised p-8 text-center text-sm text-muted-foreground">No records to show.</p>
     ) : (
-      <div className="overflow-x-auto rounded-md border">
+      <div className="overflow-x-auto raised">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left">
             <tr>

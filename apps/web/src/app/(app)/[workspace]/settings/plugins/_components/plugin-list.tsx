@@ -69,9 +69,9 @@ const PluginCard = ({
   const adds = addsLine(plugin);
 
   return (
-    <li className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
+    <li className="flex flex-col gap-3 raised p-4">
       <div className="flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fill-hover">
           <Icon name={plugin.icon} className="size-4" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -200,7 +200,7 @@ export const PluginList = () => {
         )}
       </SettingsGroup>
       <SettingsGroup title="Core plugins" description="What the app is made of. Always on.">
-        <ul aria-label="Core plugins" className="divide-y rounded-card border bg-fill-hover">
+        <ul aria-label="Core plugins" className="divide-y raised">
           {core.map((plugin) => (
             <CorePluginRow key={plugin.id} plugin={plugin} />
           ))}

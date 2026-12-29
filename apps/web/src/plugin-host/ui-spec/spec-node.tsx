@@ -283,7 +283,7 @@ const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"record
     .filter((field) => field.id !== object.labelFieldId);
 
   return (
-    <div className="overflow-x-auto rounded-card border bg-fill-hover">
+    <div className="overflow-x-auto raised">
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>
@@ -438,12 +438,7 @@ const SpecSection = ({ children, node }: { children: ReactNode; node: UiNodeOf<"
 );
 
 const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"card"> }) => (
-  <section
-    className={cn(
-      "flex min-w-0 flex-col gap-3 rounded-card border bg-fill-hover p-4",
-      SPANS[node.span ?? 1],
-    )}
-  >
+  <section className={cn("flex min-w-0 flex-col gap-3 raised p-4", SPANS[node.span ?? 1])}>
     {node.title === undefined && node.description === undefined ? null : (
       <header className="flex flex-col gap-0.5">
         {node.title === undefined ? null : (
@@ -464,7 +459,7 @@ const SpecCard = ({ children, node }: { children: ReactNode; node: UiNodeOf<"car
 
 const SpecTabs = ({ node, path }: { node: UiNodeOf<"tabs">; path: string }) => (
   <Tabs defaultValue={0} className="gap-3">
-    <TabsList variant="line">
+    <TabsList>
       {node.tabs.map((tab, index) => (
         <TabsTrigger key={index} value={index}>
           {tab.label}

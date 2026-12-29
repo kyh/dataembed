@@ -4,6 +4,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { Command } from "@repo/ui/components/command";
 import { PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { LIST_ROW } from "@repo/ui/lib/popup";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -54,7 +55,8 @@ const FacetedItem = ({
     data-checked={checked || undefined}
     aria-checked={checked}
     className={cn(
-      "group/faceted-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-selected:bg-muted data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+      LIST_ROW,
+      "group/faceted-item gap-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40",
       className,
     )}
     onMouseDown={(event) => {
@@ -106,7 +108,7 @@ const FacetedBadge = ({ className, render, ...props }: useRender.ComponentProps<
     props: mergeProps<"span">(
       {
         className: cn(
-          "flex h-5 w-fit max-w-full min-w-0 items-center justify-center gap-1 rounded-sm bg-input/60 px-1.5 text-xs font-medium whitespace-nowrap text-foreground [&_svg]:pointer-events-none [&_svg]:size-3 [&_svg]:shrink-0",
+          "flex h-5 w-fit max-w-full min-w-0 items-center justify-center gap-1 rounded-sm bg-fill-selected px-1.5 text-xs font-medium whitespace-nowrap text-foreground [&_svg]:pointer-events-none [&_svg]:size-3 [&_svg]:shrink-0",
           className,
         ),
       },

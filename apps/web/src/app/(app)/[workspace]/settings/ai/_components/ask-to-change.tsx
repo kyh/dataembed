@@ -15,7 +15,7 @@ export const AskToChange = ({ label, prompt }: { label: string; prompt: string }
   return ask ? (
     <Button
       size="sm"
-      variant="outline"
+      variant="secondary"
       onClick={() => {
         ask(prompt);
       }}

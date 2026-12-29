@@ -88,13 +88,13 @@ export const SqlCodeDialog = ({
         </Tabs>
         <pre
           aria-label="Code"
-          className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs"
+          className="max-h-80 overflow-auto rounded-md bg-fill-hover p-3 font-mono text-xs"
         >
           {code}
         </pre>
         <div className="flex justify-end">
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               void copy();
             }}

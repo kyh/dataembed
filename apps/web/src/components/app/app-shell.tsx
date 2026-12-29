@@ -23,7 +23,7 @@ import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
 
 const CARD =
-  "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-lg md:border md:shadow-[inset_0_1px_0_var(--highlight)]";
+  "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-card md:shadow-(--edge)";
 
 const SIDEBAR_FRAME = "flex h-dvh overflow-hidden bg-background md:bg-shell-frame";
 

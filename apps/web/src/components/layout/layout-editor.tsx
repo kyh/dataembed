@@ -367,7 +367,7 @@ const SaveForEveryoneButton = () => {
 
   return (
     <Button
-      variant="outline"
+      variant="secondary"
       size="sm"
       disabled={!layout.layers.me.customized}
       loading={sharing}

@@ -40,7 +40,7 @@ const RowsPreview = ({ bindingKey }: { bindingKey: string }) => {
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="overflow-x-auto rounded-md border">
+      <div className="overflow-x-auto raised">
         <table className="w-full text-xs">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>

@@ -20,7 +20,7 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
     <PopoverTrigger
       disabled={disabled}
       aria-label="Choose an icon"
-      render={<Button variant="outline" size="icon" />}
+      render={<Button variant="secondary" size="icon" className="size-(--field-height)" />}
     >
       <Icon name={value} className="size-4" />
     </PopoverTrigger>

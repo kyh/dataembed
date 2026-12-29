@@ -98,7 +98,7 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
     <>
       <Button
         size="sm"
-        variant="outline"
+        variant="secondary"
         onClick={() => {
           setText(sourceOf(plugin));
           setOpen(true);
@@ -130,7 +130,7 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
             {reviewed ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 disabled={save.isPending}
                 onClick={() => {
                   preview.reset();

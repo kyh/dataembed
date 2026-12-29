@@ -59,7 +59,7 @@ const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: DataOb
       {objects.length === 0 ? (
         <p className="text-sm text-muted-foreground">No objects yet.</p>
       ) : (
-        <ul className="divide-y rounded-card border bg-fill-hover">
+        <ul className="divide-y raised">
           {objects.map((object) => (
             <li key={object.id} className="flex items-center gap-3 px-3 py-2">
               <Link
@@ -91,7 +91,7 @@ const LastSynced = ({ source }: { source: DataSource }) => {
 };
 
 const SourceFacts = ({ source }: { source: DataSource }) => (
-  <dl className="grid grid-cols-2 gap-4 rounded-card border bg-fill-hover p-4 sm:grid-cols-3">
+  <dl className="grid grid-cols-2 gap-4 raised p-4 sm:grid-cols-3">
     {source.bridge === null ? null : (
       <Detail label="Bridge">
         <BridgeState bridge={source.bridge} />
@@ -163,21 +163,21 @@ const useSourceActions = (source: DataSource) => {
 type SourceActionsState = ReturnType<typeof useSourceActions>;
 
 const EditButton = ({ actions }: { actions: SourceActionsState }) => (
-  <Button variant="outline" size="sm" onClick={actions.handleEdit}>
+  <Button variant="secondary" size="sm" onClick={actions.handleEdit}>
     <PencilIcon />
     Edit
   </Button>
 );
 
 const SyncButton = ({ actions }: { actions: SourceActionsState }) => (
-  <Button variant="outline" size="sm" loading={actions.syncPending} onClick={actions.handleSync}>
+  <Button variant="secondary" size="sm" loading={actions.syncPending} onClick={actions.handleSync}>
     <RefreshCwIcon />
     Sync
   </Button>
 );
 
 const TestButton = ({ actions }: { actions: SourceActionsState }) => (
-  <Button variant="outline" size="sm" loading={actions.testPending} onClick={actions.handleTest}>
+  <Button variant="secondary" size="sm" loading={actions.testPending} onClick={actions.handleTest}>
     <PlugZapIcon />
     Test again
   </Button>
@@ -244,7 +244,7 @@ const SourceHealthBanner = ({
     <div
       role="alert"
       className={cn(
-        "flex flex-wrap items-center gap-3 rounded-card border bg-fill-hover px-4 py-3 text-sm",
+        "flex flex-wrap items-center gap-3 raised px-4 py-3 text-sm",
         health.state === "sync_failed" || health.state === "bridge_offline"
           ? "border-amber-500/40 bg-amber-500/10"
           : "border-destructive/40 bg-destructive/10",
