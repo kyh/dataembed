@@ -42,7 +42,7 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
 
   return (
     <form
-      className={cn("flex items-start gap-2", className)}
+      className={className}
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -62,13 +62,14 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
             autoComplete="email"
             autoCorrect="off"
             required
-            className="min-w-0 flex-1"
+            attached={
+              <Button type="submit" loading={join.isPending} className="active:scale-100">
+                Join the waitlist
+              </Button>
+            }
           />
         )}
       </form.AppField>
-      <Button type="submit" loading={join.isPending}>
-        Join the waitlist
-      </Button>
     </form>
   );
 };
