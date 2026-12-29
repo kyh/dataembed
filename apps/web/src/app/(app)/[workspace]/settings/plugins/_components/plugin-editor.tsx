@@ -150,7 +150,8 @@ export const PluginEditor = ({ plugin }: { plugin?: WorkspacePluginDetail }) => 
       >
         <Textarea
           aria-label="Plugin JSON"
-          className="h-[45vh] resize-none font-mono text-xs"
+          variant="code"
+          className="h-[45vh] resize-none"
           spellCheck={false}
           readOnly={!!reviewed || pending || !maySave}
           value={shown}

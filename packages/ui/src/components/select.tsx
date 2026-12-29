@@ -27,26 +27,35 @@ const SelectValue = ({ className, ...props }: SelectPrimitive.Value.Props) => (
 const SelectTrigger = ({
   className,
   size = "default",
+  variant = "default",
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default";
+  /** `cell` is a grid cell's, with no box; `ghost` a toolbar's. Neither shows the chevron. */
+  variant?: "cell" | "default" | "ghost";
 }) => (
   <SelectPrimitive.Trigger
     data-slot="select-trigger"
     data-size={size}
     className={cn(
       "group/select-trigger flex h-(--field-height) w-fit items-center justify-between gap-2 rounded-md bg-field pr-2 pl-2.5 text-(length:--ui-text) whitespace-nowrap shadow-(--edge) transition-shadow duration-140 outline-none hover:shadow-(--edge-hover) focus-visible:shadow-(--edge-focus) disabled:cursor-not-allowed disabled:opacity-55 aria-invalid:shadow-(--edge-invalid) data-placeholder:text-subtle-foreground data-popup-open:shadow-(--edge-focus) data-[size=sm]:h-7 data-[size=sm]:rounded-(--control-radius) data-[size=sm]:pr-1.5 data-[size=sm]:pl-2 touch:data-[size=sm]:h-(--control) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+      variant === "cell" &&
+        "items-start border-none p-0 shadow-none focus-visible:ring-0 dark:bg-transparent",
+      variant === "ghost" &&
+        "bg-transparent font-medium text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground hover:shadow-none data-popup-open:bg-fill-hover data-popup-open:text-foreground data-popup-open:shadow-none",
       className,
     )}
     {...props}
   >
     {children}
-    <SelectPrimitive.Icon
-      render={
-        <ChevronDownIcon className="pointer-events-none size-4 text-subtle-foreground transition-transform duration-240 ease-enter group-data-popup-open/select-trigger:rotate-180" />
-      }
-    />
+    {variant === "default" ? (
+      <SelectPrimitive.Icon
+        render={
+          <ChevronDownIcon className="pointer-events-none size-4 text-subtle-foreground transition-transform duration-240 ease-enter group-data-popup-open/select-trigger:rotate-180" />
+        }
+      />
+    ) : null}
   </SelectPrimitive.Trigger>
 );
 

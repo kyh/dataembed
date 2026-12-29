@@ -17,7 +17,7 @@ import {
   ScatterChart,
   TimelineChart,
   WaterfallChart,
-} from "#/components/charts/dashboard-charts.tsx";
+} from "#/components/charts/lazy-charts.tsx";
 import { NO_VALUE } from "#/components/charts/measure-text.ts";
 
 import { formatsOf } from "./spec-format.ts";

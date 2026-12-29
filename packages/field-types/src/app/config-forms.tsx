@@ -28,7 +28,7 @@ export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormPro
       <FieldLabel htmlFor={id}>Currency</FieldLabel>
       <Input
         id={id}
-        className="w-28 uppercase"
+        className="w-28"
         maxLength={3}
         value={value.currency ?? DEFAULT_CURRENCY}
         disabled={disabled}

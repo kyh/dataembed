@@ -24,7 +24,7 @@ const SignedOut = ({ invitationId }: { invitationId: string }) => {
 
   return (
     <InvitationCard
-      title="You've been invited to a Dataembed workspace"
+      title="You’ve been invited to a Dataembed workspace"
       actions={
         <>
           <Link href={authPageHref("/auth/login", back)} className={buttonVariants()}>
@@ -48,7 +48,7 @@ const SignedOut = ({ invitationId }: { invitationId: string }) => {
 };
 
 const Missing = () => (
-  <InvitationCard title="This invitation doesn't exist" actions={<HomeButton />}>
+  <InvitationCard title="This invitation doesn’t exist" actions={<HomeButton />}>
     <p>The link may be incomplete. Ask whoever invited you to send it again.</p>
   </InvitationCard>
 );

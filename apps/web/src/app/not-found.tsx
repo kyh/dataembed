@@ -19,14 +19,14 @@ export const metadata: Metadata = {
  * tells whether a workspace exists. "Open your workspace" opens the one they used last.
  */
 const NotFound = () => (
-  <SiteTheme className="h-svh p-3">
+  <SiteTheme framed>
     <ShaderPanel seed={15} className="h-full">
       <div className="bg-background relative flex w-80 flex-col rounded-xl p-5">
         <span className="text-muted-foreground text-sm">404</span>
-        <Text tag="h1" variant="textXL" className="mt-6 tracking-tight">
+        <Text tag="h1" variant="textXL" className="mt-6">
           <TwoTone lead="This page doesn't exist." rest="It moved, or it never did." />
         </Text>
-        <Text variant="textSM" className="text-muted-foreground mt-4 text-pretty">
+        <Text variant="textSM" tone="muted" className="mt-4 text-pretty">
           The link may be wrong, or the page is in a workspace you&apos;re not a member of.
         </Text>
         <div className="mt-6 grid grid-cols-[auto_1fr] gap-2">

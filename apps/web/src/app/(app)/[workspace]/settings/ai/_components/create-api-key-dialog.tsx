@@ -104,7 +104,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
         await form.handleSubmit();
       }}
       title="Create an API key"
-      description="For an external agent or script. Everything it changes is recorded under the key's name."
+      description="For an external agent or script. Everything it changes is recorded under the key’s name."
       submit={
         <form.Subscribe selector={(state) => state.values.name.trim().length > 0}>
           {(named) => (

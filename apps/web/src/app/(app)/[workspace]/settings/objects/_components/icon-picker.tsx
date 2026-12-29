@@ -5,7 +5,8 @@ import type { ObjectIconName } from "@repo/contract/icon";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { cn } from "cn";
+
+import { IconOption } from "#/components/settings/icon-option.tsx";
 
 interface IconPickerProps {
   disabled?: boolean;
@@ -24,25 +25,17 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
     >
       <Icon name={value} className="size-4" />
     </PopoverTrigger>
-    <PopoverContent align="start" className="w-auto p-2">
+    <PopoverContent align="start" padding="sm" className="w-auto">
       <div className="grid grid-cols-8 gap-1">
         {OBJECT_ICON_NAMES.map((name) => (
-          <button
+          <IconOption
             key={name}
-            type="button"
-            aria-pressed={name === value}
-            aria-label={name}
-            title={name}
-            onClick={() => {
+            name={name}
+            selected={name === value}
+            onSelect={() => {
               onChange(name);
             }}
-            className={cn(
-              "flex size-8 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50",
-              name === value && "bg-accent text-accent-foreground ring-1 ring-ring/40",
-            )}
-          >
-            <Icon name={name} className="size-4" />
-          </button>
+          />
         ))}
       </div>
     </PopoverContent>

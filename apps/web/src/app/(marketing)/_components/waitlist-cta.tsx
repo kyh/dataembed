@@ -18,14 +18,7 @@ export const WaitlistCta = ({ className }: { className?: string }) => {
   const { data: session, isPending } = authClient.useSession();
 
   if (isPending) {
-    return (
-      <Skeleton
-        className={cn(
-          "bg-muted min-h-9 touch:min-h-11 animate-pulse rounded-lg after:hidden",
-          className,
-        )}
-      />
-    );
+    return <Skeleton variant="pulse" className={cn("touch:min-h-11 min-h-9", className)} />;
   }
 
   return (

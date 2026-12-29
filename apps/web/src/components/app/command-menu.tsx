@@ -216,12 +216,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   }
 
   return (
-    <Command
-      shouldFilter={false}
-      value={selected}
-      onValueChange={setSelected}
-      className="max-sm:rounded-none!"
-    >
+    <Command shouldFilter={false} value={selected} onValueChange={setSelected}>
       <div className="flex items-center gap-1 pr-1 sm:pr-0">
         <div className="min-w-0 flex-1">
           <CommandInput
@@ -234,7 +229,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
           Close
         </DialogClose>
       </div>
-      <CommandList className="pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
+      <CommandList edge="fade" className="max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
         {slow ? (
           <CommandLoading label="Searching records">
             <Spinner />
@@ -255,7 +250,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
                 <Icon name={item.icon} />
                 <span className="truncate">{item.label}</span>
                 {item.hint !== null && item.hint !== "" ? (
-                  <CommandShortcut className="tracking-normal">{item.hint}</CommandShortcut>
+                  <CommandShortcut>{item.hint}</CommandShortcut>
                 ) : null}
               </CommandItem>
             ))}
@@ -325,7 +320,6 @@ export const CommandMenu = () => {
         }}
         title="Command menu"
         description="Go to a page, find a record or run an action"
-        className="sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none!"
       >
         <CommandMenuBody key={opening} onPick={pick} />
       </CommandDialog>

@@ -103,7 +103,8 @@ const ImportDialog = ({
       </label>
       <Textarea
         aria-label="Setup JSON"
-        className="h-[40vh] resize-none font-mono text-xs"
+        variant="code"
+        className="h-[40vh] resize-none"
         spellCheck={false}
         readOnly={install.isPending}
         value={text}

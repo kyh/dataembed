@@ -10,12 +10,18 @@ const buttonClasses = cva(
     compoundVariants: [
       {
         className:
+          "text-transparent aria-expanded:text-transparent disabled:text-transparent data-disabled:text-transparent",
+        loading: true,
+      },
+      {
+        className:
           "[&>:first-child]:text-primary-foreground disabled:bg-primary data-disabled:bg-primary",
         loading: true,
         variant: "default",
       },
       { className: "[&>:first-child]:text-destructive", loading: true, variant: "destructive" },
       { className: "[&>:first-child]:text-foreground", loading: true, variant: "secondary" },
+      { className: "[&>:first-child]:text-foreground", loading: true, variant: "field" },
       { className: "[&>:first-child]:text-foreground", loading: true, variant: "ghost" },
       { className: "[&>:first-child]:text-primary", loading: true, variant: "link" },
     ],
@@ -25,17 +31,26 @@ const buttonClasses = cva(
     },
     variants: {
       loading: {
-        true: "text-transparent! disabled:opacity-100 data-disabled:opacity-100 [&>:not(:first-child)]:invisible",
+        true: "disabled:opacity-100 data-disabled:opacity-100 [&>:not(:first-child)]:invisible",
       },
       size: {
         default:
           "h-(--control) gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         icon: "size-(--control) active:scale-94",
+        "icon-2xs":
+          "size-5 rounded-sm after:absolute after:top-1/2 after:left-1/2 after:size-6 after:-translate-1/2 active:scale-94 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-lg": "size-10 active:scale-94",
         "icon-sm": "size-7 active:scale-94 touch:size-(--control)",
         "icon-xs": "size-6 active:scale-94 [&_svg:not([class*='size-'])]:size-3.5",
+        inline: "gap-1 text-xs [&_svg:not([class*='size-'])]:size-3.5",
+        "inline-sm": "gap-1.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-10 gap-1.5 px-3",
+        pill: "h-7 gap-1.5 rounded-full px-2.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
         sm: "h-7 gap-1.5 px-2.5 touch:h-(--control) has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3.5",
+        "sm-flush": "h-7 gap-1.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
+        "sm-to-icon":
+          "h-7 gap-1.5 px-2.5 touch:h-(--control) max-sm:w-(--control) max-sm:px-0 [&_svg:not([class*='size-'])]:size-3.5",
+        tag: "gap-1 rounded-md px-1.5 py-0.5 text-xs font-normal",
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
       variant: {
@@ -43,11 +58,17 @@ const buttonClasses = cva(
           "bg-primary text-primary-foreground hover:bg-primary/91 disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 data-disabled:bg-fill-strong data-disabled:text-muted-foreground data-disabled:opacity-100",
         destructive:
           "bg-destructive/8 text-destructive hover:bg-destructive/12 dark:bg-destructive/14 dark:hover:bg-destructive/20",
+        "destructive-link": "text-destructive underline-offset-4 hover:underline",
+        field:
+          "bg-card font-normal text-foreground dark:bg-muted shadow-(--edge) hover:shadow-(--edge-hover) aria-expanded:shadow-(--edge-focus)",
         ghost:
           "text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground aria-pressed:bg-fill-selected aria-pressed:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        outline: "border text-muted-foreground hover:bg-muted",
         secondary:
           "bg-card text-foreground dark:bg-muted shadow-(--edge) hover:shadow-(--edge-hover) aria-expanded:shadow-(--edge-focus)",
+        subtle: "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
+        tab: "text-subtle-foreground hover:bg-fill-strong hover:text-foreground",
       },
     },
   },

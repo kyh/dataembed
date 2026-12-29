@@ -17,16 +17,20 @@ const Progress = ({ children, className, ...props }: ProgressPrimitive.Root.Prop
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full rounded-full bg-primary transition-all duration-300 ease-enter data-indeterminate:w-1/3 data-indeterminate:animate-pulse data-indeterminate:bg-primary/60"
+        className="h-full rounded-full bg-primary transition-[width] duration-300 ease-enter data-indeterminate:w-1/3 data-indeterminate:animate-pulse data-indeterminate:bg-primary/60"
       />
     </ProgressPrimitive.Track>
   </ProgressPrimitive.Root>
 );
 
-const ProgressLabel = ({ className, ...props }: ProgressPrimitive.Label.Props) => (
+const ProgressLabel = ({
+  className,
+  variant = "default",
+  ...props
+}: ProgressPrimitive.Label.Props & { variant?: "default" | "plain" }) => (
   <ProgressPrimitive.Label
     data-slot="progress-label"
-    className={cn("text-sm font-medium", className)}
+    className={cn("text-sm", variant === "default" && "font-medium", className)}
     {...props}
   />
 );

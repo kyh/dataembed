@@ -21,17 +21,11 @@ export const JustMeChip = ({
   <span className="inline-flex shrink-0 items-center text-xs whitespace-nowrap text-subtle-foreground">
     <span className="pe-1">{label}</span>
     {onSaveForEveryone ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="px-2"
-        disabled={pending}
-        onClick={onSaveForEveryone}
-      >
+      <Button variant="ghost" size="sm" disabled={pending} onClick={onSaveForEveryone}>
         Save for everyone
       </Button>
     ) : null}
-    <Button variant="ghost" size="sm" className="px-2" disabled={pending} onClick={onReset}>
+    <Button variant="ghost" size="sm" disabled={pending} onClick={onReset}>
       Reset
     </Button>
   </span>

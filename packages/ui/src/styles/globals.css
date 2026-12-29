@@ -67,6 +67,12 @@
   /* Affect UI's corners on an 8px base: 5 for what sits inside a control, 7 for a field, 8 for a
      menu's row, 10 for a card. A button's 6 and what floats' 12 are `--control-radius` and
      `--pop-radius`. */
+  /* Under `text-xs`: a tag or a key, a count, and an initial in the smallest mark. */
+  --text-2xs: 0.6875rem;
+  --text-3xs: 0.625rem;
+  --text-4xs: 0.5625rem;
+  /* What a palette is searched with. */
+  --text-search: 0.90625rem;
   --text-title: calc(var(--ui-text) + 0.0625rem);
   --text-title--line-height: 1.25rem;
   --text-title--letter-spacing: -0.02em;
@@ -82,6 +88,8 @@
   /* What floats beside its trigger (a menu, a popover), and what covers the page (a dialog). */
   --shadow-pop: var(--pop-shadow);
   --shadow-overlay: var(--overlay-shadow);
+  --shadow-tooltip: 0 4px 12px -4px oklch(0% 0 0 / 24%);
+  --shadow-thumb: 0 1px 2px oklch(0% 0 0 / 18%), 0 0 0 0.5px oklch(0% 0 0 / 4%);
 
   /* One motion scale: standard moves and resizes, enter (Affect UI's) brings in, exit takes out. */
   --ease-standard: cubic-bezier(0.35, 0.67, 0.04, 0.98);
@@ -355,6 +363,17 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
 
   /* A button's and a field's height: Affect UI's 28 and 32 in the app, a button roomier on the

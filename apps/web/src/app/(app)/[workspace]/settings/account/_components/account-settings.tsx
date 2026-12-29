@@ -91,7 +91,7 @@ const NameForm = ({ name }: { name: string }) => {
 
 /** The signed-in person's own profile: the same in every workspace they belong to. */
 export const AccountSettings = ({ email, name }: AccountSettingsProps) => (
-  <SettingsPage title="Account" description="Your profile, the same in every workspace you're in.">
+  <SettingsPage title="Account" description="Your profile, the same in every workspace you’re in.">
     <SettingsCard title="Profile">
       <NameForm key={name} name={name} />
       <div className="flex flex-col gap-1">

@@ -65,7 +65,7 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
         checked={checked}
         onCheckedChange={onCheckedChange}
         disabled={readOnly}
-        className="border-primary"
+        variant="cell"
         onClick={onCheckboxClick}
         onMouseDown={onCheckboxMouseDown}
       />

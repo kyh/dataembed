@@ -101,7 +101,7 @@ const MemberRole = ({
       <Popover>
         <PopoverTrigger
           aria-label={`Why ${member.name}'s role can't be changed`}
-          className="rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          render={<Button variant="ghost" size="icon-2xs" />}
         >
           <LockIcon className="size-3" aria-hidden="true" />
         </PopoverTrigger>
@@ -126,7 +126,7 @@ const MemberRow = ({
 }) => (
   <tr className="border-b last:border-0">
     <td className="py-3 pr-3 align-middle">
-      <div className="max-w-[16rem] [overflow-wrap:anywhere]">
+      <div className="max-w-64 [overflow-wrap:anywhere]">
         <span className="font-medium">{member.name}</span>
         {member.isYou ? <span className="text-muted-foreground"> (you)</span> : null}
       </div>

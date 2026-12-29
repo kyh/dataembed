@@ -35,7 +35,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
       return (
         <span
           data-checked={isChecked ? "" : undefined}
-          className="mx-auto mt-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:bg-input/30 dark:data-checked:bg-primary [&>svg]:size-3.5"
+          className="mx-auto mt-1 flex size-4 shrink-0 items-center justify-center rounded border border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:bg-input/30 dark:data-checked:bg-primary [&>svg]:size-3.5"
         >
           {isChecked ? <CheckIcon /> : null}
         </span>
@@ -77,7 +77,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
           <span
             data-invalid={link.kind === "blocked" ? "" : undefined}
-            className="truncate text-foreground underline decoration-foreground/25 underline-offset-[3px] data-invalid:text-destructive data-invalid:decoration-destructive/50"
+            className="truncate text-foreground underline decoration-foreground/25 underline-offset-3 data-invalid:text-destructive data-invalid:decoration-destructive/50"
           >
             {url}
           </span>

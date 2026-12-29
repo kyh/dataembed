@@ -53,7 +53,7 @@ export const PageHeader = ({
     <div
       className={cn(
         "flex min-w-0 items-center gap-2 text-title max-md:h-13 max-md:flex-1",
-        hasContent(children) ? "md:max-w-[40%] md:pe-2" : "flex-1",
+        hasContent(children) ? "md:max-w-2/5 md:pe-2" : "flex-1",
       )}
     >
       {breadcrumbs.map((crumb) => (
@@ -64,7 +64,7 @@ export const PageHeader = ({
           >
             {crumb.label}
           </Link>
-          <ChevronRightIcon className="size-3.5 text-subtle-foreground" aria-hidden />
+          <ChevronRightIcon className="size-3.5 text-subtle-foreground shrink-0" aria-hidden />
         </span>
       ))}
       {hasContent(icon) ? (

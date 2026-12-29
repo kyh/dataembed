@@ -1,3 +1,4 @@
+import { Separator } from "@repo/ui/components/separator";
 import { cn } from "cn";
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
@@ -27,18 +28,30 @@ const proseComponents: MDXComponents = {
     <Text
       tag="h2"
       id={id}
-      className="text-foreground mt-14 scroll-mt-32 text-2xl font-medium tracking-tight first:mt-0"
+      variant="proseHeading"
+      tone="foreground"
+      className="mt-14 scroll-mt-32 first:mt-0"
     >
       {children}
     </Text>
   ),
   h3: ({ id, children }) => (
-    <Text tag="h3" id={id} className="text-foreground mt-8 scroll-mt-32 font-medium tracking-tight">
+    <Text
+      tag="h3"
+      id={id}
+      variant="proseSubheading"
+      tone="foreground"
+      className="mt-8 scroll-mt-32"
+    >
       {children}
     </Text>
   ),
-  hr: () => <hr className="border-border mt-14" />,
-  p: ({ children }) => <Text className="mt-4 leading-7">{children}</Text>,
+  hr: () => <Separator className="mt-14" />,
+  p: ({ children }) => (
+    <Text variant="prose" className="mt-4">
+      {children}
+    </Text>
+  ),
   strong: ({ children }) => <strong className="text-foreground font-medium">{children}</strong>,
   table: ({ children }) => (
     <div className="mt-6 overflow-x-auto">
@@ -118,21 +131,17 @@ export const SitePage = ({ path }: { path: SitePagePath }) => {
       />
       <section>
         <Wrapper className="pt-40 pb-12">
-          <Text
-            tag="h1"
-            variant="displayMD"
-            className="text-foreground max-w-2xl font-medium tracking-tight text-balance"
-          >
+          <Text tag="h1" variant="displayMD" tone="foreground" className="max-w-2xl text-balance">
             {page.data.heading}
           </Text>
-          <Text className="text-muted-foreground mt-6 max-w-md text-pretty">
+          <Text tone="muted" className="mt-6 max-w-md text-pretty">
             {page.data.description}
           </Text>
           {legal || dateline ? (
             <div className="mt-12 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               {legal ? <LegalSwitcher path={page.url} /> : null}
               {dateline ? (
-                <Text variant="textSM" className="text-muted-foreground">
+                <Text variant="textSM" tone="muted">
                   {dateline.label === undefined ? null : (
                     <>
                       <strong className="text-foreground font-medium">{dateline.label}</strong>{" "}

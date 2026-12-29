@@ -22,7 +22,7 @@ const HeroCta = () =>
   SIGN_UP_GATE.kind === "invite-only" ? (
     <div className="mt-8 flex max-w-md flex-col gap-3">
       <WaitlistCta />
-      <Text variant="textSM" className="text-muted-foreground text-pretty">
+      <Text variant="textSM" tone="muted" className="text-pretty">
         Leave your email to join the waitlist. Invited, or let in?{" "}
         <Link href="/auth/register" className={INLINE_LINK}>
           Create your account
@@ -53,10 +53,10 @@ export const Hero = () => (
       <Grid className="h-full gap-y-12 pt-3">
         <div className="col-span-12 flex flex-col justify-between lg:col-span-5 lg:py-12">
           <div>
-            <Text tag="h1" variant="displayLG" className="font-medium tracking-tight text-balance">
+            <Text tag="h1" variant="displayLG" className="text-balance">
               Tailored Software
             </Text>
-            <Text variant="textLG" className="text-muted-foreground mt-4 max-w-md text-pretty">
+            <Text variant="textLG" tone="muted" className="mt-4 max-w-md text-pretty">
               Connect your data and generate an app that fits the way you work.
             </Text>
           </div>

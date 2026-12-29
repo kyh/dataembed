@@ -10,6 +10,7 @@ import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementAt, statementsOf } from "@repo/contract/sql/sql-statements";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -289,7 +290,7 @@ const formatIn = (editor: SqlEditorHandle | null, sql: string) => {
   if (formatted.ok) {
     editor?.replace(from, to, formatted.sql);
   } else {
-    toast.error("Can't format this SQL", { description: formatted.reason });
+    toast.error("Can’t format this SQL", { description: formatted.reason });
   }
 };
 
@@ -523,7 +524,10 @@ export const SqlTabBody = ({
         ) : null}
         {ai.panel}
         <div
-          className={`${EDITOR_HEIGHT} flex max-h-[50dvh] min-h-40 resize-y flex-col overflow-hidden rounded-md border bg-field font-mono text-sm transition-colors focus-within:border-foreground/25`}
+          className={cn(
+            EDITOR_HEIGHT,
+            "flex max-h-[50dvh] min-h-40 resize-y flex-col overflow-hidden rounded-md border bg-field font-mono text-sm transition-colors focus-within:border-foreground/25",
+          )}
         >
           <div className="min-h-0 flex-1">
             <SqlEditor

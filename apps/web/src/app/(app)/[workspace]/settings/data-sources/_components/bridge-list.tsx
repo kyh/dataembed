@@ -140,7 +140,7 @@ const ConfirmPairingDialog = ({
   const workspace = useWorkspaceSlug();
 
   const paired = (name: string) => {
-    toast.success(`${name} is paired: it serves this workspace's databases while pnpm bridge runs`);
+    toast.success(`${name} is paired: it serves this workspace’s databases while pnpm bridge runs`);
     onDone();
   };
 
@@ -200,7 +200,7 @@ const ConfirmPairingDialog = ({
         await form.handleSubmit();
       }}
       title="Pair this computer?"
-      description="A computer ran pnpm bridge and asked to serve this workspace's databases. Pair it only if it's yours, and its terminal shows this code."
+      description="A computer ran pnpm bridge and asked to serve this workspace’s databases. Pair it only if it’s yours, and its terminal shows this code."
       submit={
         <Button type="submit" loading={busy}>
           Pair

@@ -55,11 +55,7 @@ export const Features = () => (
   <section id="features">
     <Wrapper className="py-24">
       <Grid>
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
           <TwoTone
             lead="Say you want a dashboard."
             rest="Ask for it, filter it, check every number."
@@ -75,14 +71,18 @@ export const Features = () => (
                 index % 2 === 1 && "lg:order-last",
               )}
             >
-              <Text tag="h3" variant="textXL" className="tracking-tight">
+              <Text tag="h3" variant="textXL">
                 <TwoTone lead={row.title} rest={row.subtitle} />
               </Text>
-              <Text className="text-muted-foreground max-w-sm text-pretty">{row.description}</Text>
+              <Text tone="muted" className="max-w-sm text-pretty">
+                {row.description}
+              </Text>
             </div>
             <ShaderPanel
               seed={index + 4}
-              className="col-span-12 h-96 items-start justify-start rounded-lg pr-0 pb-0 lg:col-span-7 lg:h-112"
+              bleed="corner"
+              corners="inner"
+              className="col-span-12 h-96 items-start justify-start lg:col-span-7 lg:h-112"
             >
               <AppShot
                 src={row.shot}

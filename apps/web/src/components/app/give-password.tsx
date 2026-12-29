@@ -78,8 +78,8 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
         onSubmit={async () => {
           await form.handleSubmit();
         }}
-        title="Enter the database's password"
-        description="It goes to the computer this database is on, and is kept there alone: in the Mac app's Keychain, or pnpm bridge's own file. dataembed's server stores none."
+        title="Enter the database’s password"
+        description="It goes to the computer this database is on, and is kept there alone: in the Mac app’s Keychain, or pnpm bridge’s own file. dataembed’s server stores none."
         submit={
           <Button type="submit" loading={save.isPending}>
             Send to the computer

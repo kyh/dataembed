@@ -27,11 +27,7 @@ export const Stats = () => (
   <section>
     <Wrapper className="py-24">
       <Grid className="gap-y-12">
-        <Text
-          tag="h2"
-          variant="textLG"
-          className="col-span-12 tracking-tight text-balance lg:col-span-3"
-        >
+        <Text tag="h2" variant="titleLG" className="col-span-12 text-balance lg:col-span-3">
           <TwoTone lead="Live on your database," rest="not on a copy of it." />
         </Text>
         <ul className="col-span-12 grid grid-cols-1 gap-6 sm:grid-cols-3 lg:col-span-9">
@@ -40,14 +36,11 @@ export const Stats = () => (
               key={stat.label}
               className="bg-muted flex flex-col justify-between gap-y-24 rounded-xl p-6"
             >
-              <Text variant="textSM" className="text-muted-foreground max-w-56 text-pretty">
+              <Text variant="textSM" tone="muted" className="max-w-56 text-pretty">
                 {stat.label}
               </Text>
-              <Text
-                variant="displayLG"
-                className="text-foreground font-medium tracking-tight tabular-nums"
-              >
-                {stat.value}
+              <Text variant="displayLG" tone="foreground">
+                <span className="tabular-nums">{stat.value}</span>
               </Text>
             </li>
           ))}

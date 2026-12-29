@@ -14,7 +14,7 @@ import type { BesideState } from "./beside-provider.tsx";
 import { useBeside } from "./beside-provider.tsx";
 
 const DOCK =
-  "hidden w-[22rem] shrink-0 flex-col overflow-hidden rounded-card bg-background shadow-(--edge) md:mr-2 md:mb-2 md:flex lg:w-[26rem]";
+  "hidden w-88 shrink-0 flex-col overflow-hidden rounded-card bg-background shadow-(--edge) md:mr-2 md:mb-2 md:flex lg:w-104";
 
 const BesideOccupant = ({
   beside: { asked, isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
@@ -71,7 +71,7 @@ const BesideOccupant = ({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
         <SheetTitle className="sr-only">{occupant.title}</SheetTitle>
         {content}

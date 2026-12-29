@@ -19,7 +19,7 @@ const Switch = ({
   >
     <SwitchPrimitive.Thumb
       data-slot="switch-thumb"
-      className="pointer-events-none block h-[calc(var(--switch-h)-0.25rem)] w-[calc(var(--switch-h)-0.25rem)] rounded-full bg-white shadow-[0_1px_2px_oklch(0%_0_0/18%),0_0_0_0.5px_oklch(0%_0_0/4%)] transition-[translate,width] duration-260 ease-enter group-active/switch:w-[calc(var(--switch-h)+0.0625rem)] data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h))] group-active/switch:data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h)-0.3125rem)] dark:data-checked:bg-primary-foreground"
+      className="pointer-events-none block size-[calc(var(--switch-h)-0.25rem)] rounded-full bg-white shadow-thumb transition-[translate,width] duration-260 ease-enter group-active/switch:w-[calc(var(--switch-h)+0.0625rem)] data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h))] group-active/switch:data-checked:translate-x-[calc(var(--switch-w)-var(--switch-h)-0.3125rem)] dark:data-checked:bg-primary-foreground"
     />
   </SwitchPrimitive.Root>
 );

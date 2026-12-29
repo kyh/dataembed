@@ -53,7 +53,7 @@ const CustomRange = ({
         <CalendarIcon />
         {chosen === null ? null : <span className="tabular-nums">{periodLabelOf(chosen)}</span>}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-auto gap-0">
         <Calendar
           autoFocus
           captionLayout="dropdown"
@@ -137,8 +137,8 @@ export const PeriodFilter = ({ node }: { node: UiNodeOf<"periodFilter"> }) => {
               setFilter?.(node.name, { ...value, compare });
             }}
           />
-          <Label htmlFor={compareId} className="text-sm font-normal text-muted-foreground">
-            Compare
+          <Label htmlFor={compareId} variant="option">
+            <span className="text-muted-foreground">Compare</span>
           </Label>
         </div>
       )}

@@ -51,29 +51,31 @@ const BesideSwitch = () => {
   const beside = layout.places.find((place) => place.place === "beside");
 
   return (
-    <Field orientation="horizontal" className="mt-4 px-2">
-      <Switch
-        id={id}
-        size="sm"
-        checked={(beside?.occupant ?? null) !== null}
-        onCheckedChange={(checked) => {
-          if (checked) {
-            dispatch({ op: { id: first.id, op: "show" }, type: "op" });
+    <div className="mt-4 px-2">
+      <Field orientation="horizontal">
+        <Switch
+          id={id}
+          size="sm"
+          checked={(beside?.occupant ?? null) !== null}
+          onCheckedChange={(checked) => {
+            if (checked) {
+              dispatch({ op: { id: first.id, op: "show" }, type: "op" });
 
-            return;
-          }
-
-          for (const section of beside?.sections ?? []) {
-            if (section.hiddenBy === null) {
-              dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
+              return;
             }
-          }
-        }}
-      />
-      <FieldLabel htmlFor={id} className="font-normal">
-        Show the column beside the page
-      </FieldLabel>
-    </Field>
+
+            for (const section of beside?.sections ?? []) {
+              if (section.hiddenBy === null) {
+                dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
+              }
+            }
+          }}
+        />
+        <FieldLabel htmlFor={id} variant="option">
+          Show the column beside the page
+        </FieldLabel>
+      </Field>
+    </div>
   );
 };
 

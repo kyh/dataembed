@@ -74,7 +74,7 @@ export const ApprovalList = () => {
   const reject = useMutation(
     orpc.approvals.reject.mutationOptions({
       onSuccess: () => {
-        toast.success("Denied: it won't run");
+        toast.success("Denied: it won’t run");
       },
     }),
   );

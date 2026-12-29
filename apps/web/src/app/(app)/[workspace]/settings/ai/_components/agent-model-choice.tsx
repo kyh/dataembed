@@ -93,8 +93,8 @@ const ModelPicker = ({
       <PopoverTrigger
         render={
           <Button
-            variant="secondary"
-            className="w-full max-w-md justify-between font-normal"
+            variant="field"
+            className="w-full max-w-md justify-between"
             loading={setModel.isPending}
           />
         }
@@ -104,7 +104,7 @@ const ModelPicker = ({
         </span>
         <ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--anchor-width) min-w-80 p-0">
+      <PopoverContent align="start" padding="none" className="w-(--anchor-width) min-w-80">
         <Command>
           <CommandInput placeholder="Search models…" />
           <CommandList>

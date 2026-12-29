@@ -131,13 +131,10 @@ export const EditableSection = ({
   return (
     <SortableItem
       value={section.id}
-      className={cn("flex flex-col gap-2 raised p-2", hidden && "opacity-60")}
+      render={<div className={cn("flex flex-col gap-2 raised p-2", hidden && "opacity-60")} />}
     >
       <div className="flex items-center gap-2">
-        <SortableItemHandle
-          aria-label={`Drag ${section.title}`}
-          className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-        >
+        <SortableItemHandle aria-label={`Drag ${section.title}`} variant="grip">
           <GripVerticalIcon className="size-4" />
         </SortableItemHandle>
         <Icon name={section.icon} className="size-4 text-muted-foreground" />

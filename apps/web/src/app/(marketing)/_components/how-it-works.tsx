@@ -34,7 +34,7 @@ const Down = () => <ArrowDownIcon className="text-muted-foreground mx-auto my-2 
 const ArchitectureStill = () => (
   <MockCard className="w-80">
     <span className="text-muted-foreground text-xs">Every surface</span>
-    <span className="mt-2 grid grid-cols-4 gap-1 font-mono text-[11px]">
+    <span className="mt-2 grid grid-cols-4 gap-1 font-mono text-2xs">
       {SURFACES.map((surface) => (
         <span
           key={surface}
@@ -67,10 +67,10 @@ export const HowItWorks = () => (
     <Wrapper className="py-24">
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-3">
-          <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
+          <Text tag="h2" variant="displaySM" className="text-balance">
             <TwoTone lead="How it works." rest="Connect, ask, shape, work." />
           </Text>
-          <Text variant="textSM" className="text-muted-foreground mt-6 text-pretty">
+          <Text variant="textSM" tone="muted" className="mt-6 text-pretty">
             Connect your Postgres and every table is browsable at once, or try it on a demo
             database. Dataembed keeps your pages, views and an activity log, never a copy of your
             rows, and never changes your schema.
@@ -90,10 +90,10 @@ export const HowItWorks = () => (
             {STEPS.map((step, index) => (
               <li key={step.title}>
                 <span className="text-muted-foreground text-sm tabular-nums">0{index + 1}</span>
-                <Text tag="h3" className="text-foreground mt-2">
+                <Text tag="h3" tone="foreground" className="mt-2">
                   {step.title}
                 </Text>
-                <Text variant="textSM" className="text-muted-foreground mt-2 text-pretty">
+                <Text variant="textSM" tone="muted" className="mt-2 text-pretty">
                   {step.detail}
                 </Text>
               </li>

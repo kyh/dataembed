@@ -3,6 +3,7 @@
   --claude-button-fill-hover: #f5f4ed;
   --claude-button-text: #141413;
   --claude-button-border: #87867f;
+  --claude-button-mark: #d97757;
   display: inline-flex;
   align-items: center;
   justify-content: center;

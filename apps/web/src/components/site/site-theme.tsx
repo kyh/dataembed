@@ -19,10 +19,24 @@ const wearSiteTheme = (element: HTMLDivElement) => {
  * someone left in the document, hidden, so the ref takes the classes off while it is: the root's
  * `:has(.light)` would otherwise turn the page they went to light.
  */
-export const SiteTheme = ({ className, children }: { className?: string; children: ReactNode }) => (
+export const SiteTheme = ({
+  className,
+  children,
+  framed = false,
+}: {
+  className?: string;
+  children: ReactNode;
+  /** One panel, filling the window but for an edge of the page. */
+  framed?: boolean;
+}) => (
   <div
     ref={wearSiteTheme}
-    className={cn(...SITE_CLASSES, "bg-background text-foreground font-sans", className)}
+    className={cn(
+      ...SITE_CLASSES,
+      "bg-background text-foreground font-sans",
+      framed && "h-svh p-3",
+      className,
+    )}
   >
     {children}
   </div>

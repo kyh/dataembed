@@ -105,7 +105,7 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
       type={type}
       inputMode={type === "number" ? "decimal" : undefined}
       aria-label={`${field.label} filter value`}
-      placeholder="Enter a value..."
+      placeholder="Enter a value…"
       value={getValueList(condition.value)[0] ?? ""}
       className="h-8"
       onChange={(event) => {
@@ -156,15 +156,15 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
           <Button
             id={inputId}
             aria-label={`${field.label} filter values`}
-            variant="secondary"
+            variant="field"
             size="sm"
-            className="w-full font-normal"
+            className="w-full"
           />
         }
       >
         {selected.length === 0 ? (
           <span className="truncate text-muted-foreground">
-            {isList ? "Select options..." : "Select option..."}
+            {isList ? "Select options…" : "Select option…"}
           </span>
         ) : (
           <FacetedBadgeList>
@@ -182,10 +182,7 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
         <FacetedChevron />
       </FacetedTrigger>
       <FacetedContent className="w-56">
-        <FacetedInput
-          aria-label={`Search ${field.label} options`}
-          placeholder="Search options..."
-        />
+        <FacetedInput aria-label={`Search ${field.label} options`} placeholder="Search options…" />
         <FacetedList>
           <FacetedEmpty>No options found.</FacetedEmpty>
           <FacetedGroup>
@@ -286,16 +283,18 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
           <Button
             id={inputId}
             aria-label={`${field.label} date`}
-            variant="secondary"
+            variant="field"
             size="sm"
-            className={cn("w-full justify-start font-normal", !label && "text-muted-foreground")}
+            className="w-full justify-start"
           />
         }
       >
-        <CalendarIcon />
-        <span className="truncate">{label || (isRange ? "Pick dates" : "Pick a date")}</span>
+        <CalendarIcon className={cn(!label && "text-muted-foreground")} />
+        <span className={cn("truncate", !label && "text-muted-foreground")}>
+          {label || (isRange ? "Pick dates" : "Pick a date")}
+        </span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-auto gap-0">
         {isRange ? (
           <Calendar
             autoFocus

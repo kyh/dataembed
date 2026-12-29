@@ -15,11 +15,11 @@ import { answerOf } from "#/auth/auth-answer.ts";
 import { authClient } from "#/auth/auth-client.ts";
 import { safeNextPath } from "#/auth/next-path.ts";
 import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
+import { ClaudeButton } from "#/components/auth/claude-button.tsx";
 import { CodeField } from "#/components/forms/code-field.tsx";
 import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 import { usePageRestored } from "#/hooks/use-page-restored.ts";
 
-import { ClaudeButton } from "./claude-button.tsx";
 import type { Provider, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt.ts";
 import { inFlight, nextAttempt } from "./sign-in-attempt.ts";
 
@@ -181,21 +181,13 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
         onSuccess={onAnswer}
       />
       <div className="flex justify-between">
-        <Button
-          variant="link"
-          size="sm"
-          type="button"
-          className="px-0"
-          disabled={verifying}
-          onClick={onBack}
-        >
+        <Button variant="link" size="sm-flush" type="button" disabled={verifying} onClick={onBack}>
           Use a different email
         </Button>
         <Button
           variant="link"
-          size="sm"
+          size="sm-flush"
           type="button"
-          className="px-0"
           disabled={verifying}
           loading={resending}
           onClick={() => {
@@ -330,9 +322,9 @@ export const AuthForm = ({
         <SignUpTerms />
         <Button
           variant="link"
-          size="sm"
+          size="sm-flush"
           type="button"
-          className="justify-self-start px-0"
+          className="justify-self-start"
           disabled={busy !== null}
           onClick={() => {
             setClaudeOnly(false);

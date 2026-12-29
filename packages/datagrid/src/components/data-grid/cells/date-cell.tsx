@@ -71,8 +71,8 @@ const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateE
       />
       {withTime ? (
         <div className="flex items-center gap-2 border-t px-3 py-2">
-          <Label htmlFor={timeInputId} className="font-normal text-muted-foreground">
-            Time
+          <Label htmlFor={timeInputId} variant="option">
+            <span className="text-muted-foreground">Time</span>
           </Label>
           <Input
             ref={timeInputRef}
@@ -145,7 +145,8 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
           anchor={wrapperRef}
           align="start"
           alignOffset={-CELL_PADDING}
-          className="w-auto gap-0 p-0"
+          padding="none"
+          className="w-auto gap-0"
           onKeyDown={onTabKeyDown}
         >
           <DateEditor

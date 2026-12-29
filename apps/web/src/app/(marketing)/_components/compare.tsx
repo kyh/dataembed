@@ -54,13 +54,13 @@ export const Compare = () => (
     <Wrapper className="py-24">
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-4">
-          <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
+          <Text tag="h2" variant="displaySM" className="text-balance">
             <TwoTone
               lead="Between off the shelf and from scratch."
               rest="Your shape, our upkeep."
             />
           </Text>
-          <Text variant="textSM" className="text-muted-foreground mt-6 max-w-sm text-pretty">
+          <Text variant="textSM" tone="muted" className="mt-6 max-w-sm text-pretty">
             Most software asks you to work the way its maker imagined. Building your own means
             designing it, running it and looking after it. Here we keep improving the pieces, and
             the app you make from them is yours to change.

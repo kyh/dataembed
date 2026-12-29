@@ -101,7 +101,7 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
 
   const sheet = (
     <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-      <SheetContent side="left" className="w-72 gap-0 p-0" showCloseButton={false}>
+      <SheetContent side="left" className="w-72 gap-0" showCloseButton={false}>
         <SheetTitle className="sr-only">Navigation</SheetTitle>
         <SidebarNavigateContext value={closeMenu}>
           <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">

@@ -134,7 +134,7 @@ const RunProgress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "i
   <Progress className="gap-2" max={run.total} value={run.done}>
     <output className="flex items-center gap-2 text-muted-foreground">
       <Spinner className="size-4" />
-      <ProgressLabel className="font-normal">{progressText(run)}</ProgressLabel>
+      <ProgressLabel variant="plain">{progressText(run)}</ProgressLabel>
     </output>
   </Progress>
 );

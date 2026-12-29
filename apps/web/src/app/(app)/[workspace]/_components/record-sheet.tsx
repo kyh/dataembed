@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { PageSurfaceContext } from "#/components/app/page-surface-context.ts";
 
 const SHEET_CLASS =
-  "absolute gap-0 bg-background p-0 shadow-overlay starting:opacity-0 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:sm:inset-y-0 data-[side=right]:sm:right-0 data-[side=right]:sm:h-full data-[side=right]:sm:max-w-2xl data-[side=right]:sm:rounded-none data-[side=right]:starting:translate-x-[2.5rem]";
+  "absolute gap-0 bg-background p-0 shadow-overlay starting:opacity-0 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:size-full data-[side=right]:sm:inset-y-0 data-[side=right]:sm:right-0 data-[side=right]:sm:h-full data-[side=right]:sm:max-w-2xl data-[side=right]:sm:rounded-none data-[side=right]:starting:translate-x-10";
 
 /**
  * The record sheet: over the page a record link was followed from (`@modal` intercepts the

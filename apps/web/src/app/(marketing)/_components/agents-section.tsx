@@ -47,14 +47,10 @@ export const AgentsSection = () => (
   <section id="agents">
     <Wrapper className="py-24">
       <Grid className="items-end gap-y-6">
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
           <TwoTone lead="Bring your own agent." rest="It gets the same tools as ours." />
         </Text>
-        <Text className="text-muted-foreground col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
+        <Text tone="muted" className="col-span-12 text-pretty lg:col-span-4 lg:col-start-9">
           Everything you can do in the app is a tool, built from the API contract: query, read and
           write records, build pages and dashboards. Sign your agent in, or give it a read, write or
           admin key. A delete waits for an owner or admin, whichever agent asks, unless they chose
@@ -68,7 +64,7 @@ export const AgentsSection = () => (
         </ShaderPanel>
         <div className="bg-muted col-span-12 flex flex-col justify-between gap-y-12 rounded-xl p-6 lg:col-span-5">
           <div>
-            <Text tag="h3" variant="textXL" className="tracking-tight">
+            <Text tag="h3" variant="textXL">
               <TwoTone lead={`${MEMBER_TOOLS.length} tools`} rest="for every member's agent" />
             </Text>
             <ul aria-label="Agent tools" className="mt-6 flex flex-wrap gap-1.5">

@@ -19,10 +19,9 @@ export const AutomationRunOutcome = ({ run }: { run: Job }) => {
   return (
     <div className="flex flex-col">
       <span className={cn(failed && "text-destructive")}>{RUN_STATUS_LABELS[run.status]}</span>
-      <TimeAgo
-        value={"endedAt" in run ? run.endedAt : run.createdAt}
-        className="text-xs whitespace-nowrap text-muted-foreground"
-      />
+      <span className="text-xs whitespace-nowrap text-muted-foreground">
+        <TimeAgo value={"endedAt" in run ? run.endedAt : run.createdAt} />
+      </span>
     </div>
   );
 };

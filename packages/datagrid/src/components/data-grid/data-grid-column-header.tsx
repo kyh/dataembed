@@ -206,6 +206,17 @@ const ColumnPinItem = <TData extends RowData>({ column, side }: ColumnPinItemPro
   );
 };
 
+const ColumnHeaderButton = ({ className, ...props }: React.ComponentProps<"button">) => (
+  <button
+    type="button"
+    className={cn(
+      "group/column flex size-full h-9 items-center justify-between gap-2 px-3 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-fill-hover data-popup-open:text-foreground [&_svg:not([class*='size-'])]:size-4",
+      className,
+    )}
+    {...props}
+  />
+);
+
 interface DataGridColumnHeaderProps<TData extends RowData> {
   className?: string;
   header: Header<DataGridFeatures, TData>;
@@ -242,21 +253,18 @@ export const DataGridColumnHeader = <TData extends RowData>({
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           tabIndex={-1}
-          className={cn(
-            "group/column flex size-full h-9 items-center justify-between gap-2 px-3 text-(length:--ui-text) font-medium text-muted-foreground outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-fill-hover data-popup-open:text-foreground [&_svg]:size-4",
-            isAnyColumnResizing && "pointer-events-none",
-            className,
-          )}
+          render={<ColumnHeaderButton />}
+          className={cn(isAnyColumnResizing && "pointer-events-none", className)}
           onMouseDown={onTriggerMouseDown}
           onPointerDown={onTriggerPointerDown}
         >
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {icon
-              ? React.createElement(icon, { className: "size-3.5 shrink-0 text-muted-foreground" })
+              ? React.createElement(icon, { className: "size-4 shrink-0 text-muted-foreground" })
               : null}
             <span className="truncate">{label}</span>
           </span>
-          <ChevronDownIcon className="size-3.5! shrink-0 text-subtle-foreground opacity-0 group-hover/column:opacity-100 group-focus-visible/column:opacity-100 group-data-popup-open/column:opacity-100" />
+          <ChevronDownIcon className="size-3.5 shrink-0 text-subtle-foreground opacity-0 group-hover/column:opacity-100 group-focus-visible/column:opacity-100 group-data-popup-open/column:opacity-100" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={0} className="w-60">
           {column.getCanSort() && <ColumnSortItems column={column} />}

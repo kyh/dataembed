@@ -70,7 +70,7 @@ const Published = ({ url }: { url: string }) => (
       </DialogDescription>
     </DialogHeader>
     <div className="flex gap-2">
-      <Input readOnly value={url} aria-label="Public link" className="font-mono text-xs" />
+      <Input readOnly value={url} aria-label="Public link" variant="code" />
       <Button
         type="button"
         variant="secondary"
@@ -143,7 +143,7 @@ export const PublishViewLinkDialog = ({ objectId, onClose, view }: PublishViewLi
       }}
       done={publish.data ? <Published url={publish.data.link.url} /> : undefined}
       title={`Publish “${view.name}”`}
-      description="A read-only page of this view's records, as everyone sees the view, read fresh on each visit. Anyone with the link can open it, without an account."
+      description="A read-only page of this view’s records, as everyone sees the view, read fresh on each visit. Anyone with the link can open it, without an account."
       submit={
         <form.Subscribe selector={(state) => state.canSubmit}>
           {(canSubmit) => (
@@ -188,7 +188,7 @@ export const PublishViewLinkDialog = ({ objectId, onClose, view }: PublishViewLi
         <form.AppField name="applyFilters">
           {(field) => (
             <field.CheckboxField
-              label="Apply the view's filters"
+              label="Apply the view’s filters"
               description="Off: every record of the object, up to the limit."
             />
           )}

@@ -23,7 +23,7 @@ export const ActivityUndo = ({ className, entry }: ActivityUndoProps) => {
         <Button
           variant="ghost"
           size="xs"
-          className={cn("text-muted-foreground", className)}
+          className={className}
           loading={undo.isPending}
           onClick={() => {
             undo.mutate({ activityIds: [entry.id], workspace });

@@ -78,11 +78,7 @@ export const Faq = () => (
   <section id="faq">
     <Wrapper className="py-24">
       <Grid className="gap-y-12">
-        <Text
-          tag="h2"
-          variant="displaySM"
-          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-4"
-        >
+        <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-4">
           <TwoTone lead="Questions." rest="Before you connect a database." />
         </Text>
         <ul className="col-span-12 flex flex-col gap-2 lg:col-span-8">
@@ -96,12 +92,11 @@ export const Faq = () => (
                     className="text-muted-foreground size-4 shrink-0 duration-200 group-open:rotate-45 motion-reduce:transition-none"
                   />
                 </summary>
-                <Text
-                  variant="textSM"
-                  className="text-muted-foreground max-w-2xl px-5 pb-5 text-pretty"
-                >
-                  {item.answer}
-                </Text>
+                <div className="px-5 pb-5">
+                  <Text variant="textSM" tone="muted" className="max-w-2xl text-pretty">
+                    {item.answer}
+                  </Text>
+                </div>
               </details>
             </li>
           ))}

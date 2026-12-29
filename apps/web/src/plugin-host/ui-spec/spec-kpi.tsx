@@ -11,7 +11,7 @@ import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react";
 import { useMemo } from "react";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
-import { CartesianChart } from "#/components/charts/dashboard-charts.tsx";
+import { CartesianChart } from "#/components/charts/lazy-charts.tsx";
 
 import type { Scalar } from "./shown-value.tsx";
 import { numberOf, textOf, useShown } from "./shown-value.tsx";
@@ -93,12 +93,12 @@ const TrendLine = ({
     <CartesianChart
       ariaLabel="Trend"
       categories={categories}
-      compact
       format={format}
       formatTick={formatTick}
       height={36}
       kind="area"
       series={series}
+      size="compact"
     />
   );
 };

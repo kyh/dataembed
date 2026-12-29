@@ -82,12 +82,10 @@ const Runs = ({ automationId }: { automationId: string }) => {
 /** An automation's latest runs: how each went, what it changed and spent, and its Cancel. */
 export const AutomationRunsDialog = ({ automation }: { automation: Automation }) => (
   <Dialog>
-    <DialogTrigger
-      render={
-        <Button type="button" variant="link" size="xs" className="h-auto border-0 p-0 underline" />
-      }
-    >
-      See runs<span className="sr-only"> of {automation.name}</span>
+    <DialogTrigger render={<Button type="button" variant="link" size="inline" />}>
+      <span className="underline">
+        See runs<span className="sr-only"> of {automation.name}</span>
+      </span>
     </DialogTrigger>
     <DialogContent>
       <DialogHeader>

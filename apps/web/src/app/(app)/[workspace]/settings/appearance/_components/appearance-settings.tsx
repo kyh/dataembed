@@ -5,7 +5,6 @@ import type { ThemeSummary } from "@repo/contract/theme/theme-schema";
 import { themePreviewStyleOf } from "@repo/contract/theme/theme-style";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useMutation } from "@tanstack/react-query";
-import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -14,6 +13,7 @@ import { SHELL } from "#/components/app/shell-layout.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { JustMeChip } from "#/components/layout/just-me-chip.tsx";
 import { useLayout } from "#/components/layout/layout-editor.tsx";
+import { ChoiceCard } from "#/components/settings/choice-card.tsx";
 import { SettingsCard, SettingsPage } from "#/components/settings/settings-page.tsx";
 import { orpc } from "#/orpc/client.ts";
 
@@ -21,13 +21,13 @@ const Preview = ({ id, theme }: { id: string; theme: Pick<ThemeSummary, "theme">
   <div
     data-theme-preview={id}
     aria-hidden="true"
-    className="flex h-[112px] overflow-hidden rounded-lg border bg-background font-sans text-foreground"
+    className="flex h-28 overflow-hidden rounded-lg border bg-background font-sans text-foreground"
   >
     <style>{themePreviewStyleOf(theme.theme, id)}</style>
-    <div className="flex w-[52px] shrink-0 bg-sidebar">
-      <div className="w-[14px] bg-fill-hover" />
+    <div className="flex w-13 shrink-0 bg-sidebar">
+      <div className="w-3.5 bg-fill-hover" />
     </div>
-    <div className="flex min-w-0 flex-1 flex-col gap-[8px] p-[12px]">
+    <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
       <span className="font-heading text-lg leading-none">Aa</span>
       <div className="flex gap-1.5">
         <span className="h-4 w-10 rounded-md bg-primary" />
@@ -65,21 +65,12 @@ const Choice = ({
   worn: boolean;
 }) => (
   <li>
-    <button
-      type="button"
-      aria-pressed={worn}
-      disabled={disabled}
-      onClick={onPick}
-      className={cn(
-        "flex h-full w-full flex-col gap-3 rounded-card border p-3 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50",
-        worn && "border-foreground/25 bg-fill-selected hover:bg-fill-selected",
-      )}
-    >
+    <ChoiceCard chosen={worn} disabled={disabled} onClick={onPick}>
       {children}
       <span className="flex flex-col gap-0.5">
         <span className="flex items-center gap-1.5 text-sm font-medium">
           {title}
-          {worn ? <CheckIcon className="size-3.5" /> : null}
+          {worn ? <CheckIcon className="size-3.5 shrink-0" /> : null}
         </span>
         {description === null ? null : (
           <span className="text-xs text-muted-foreground">{description}</span>
@@ -88,7 +79,7 @@ const Choice = ({
           <span className="text-xs text-muted-foreground">{note}</span>
         ) : null}
       </span>
-    </button>
+    </ChoiceCard>
   </li>
 );
 

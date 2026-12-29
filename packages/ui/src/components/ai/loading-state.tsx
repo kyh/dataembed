@@ -12,12 +12,12 @@ const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => (
 const LoaderGrid = ({ className }: { className?: string }) => (
   <span
     aria-hidden="true"
-    className={cn("grid shrink-0 grid-cols-[repeat(3,4px)] gap-[1.5px]", className)}
+    className={cn("grid shrink-0 grid-cols-[repeat(3,4px)] gap-0.5", className)}
   >
     {CELLS.map((cell) => (
       <span
         key={cell.id}
-        className="size-1 animate-ai-pixel rounded-[1px] bg-foreground opacity-15"
+        className="size-1 animate-ai-pixel rounded-xs bg-foreground opacity-15"
         style={cell.style}
       />
     ))}

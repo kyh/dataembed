@@ -8,15 +8,35 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
+const FIELD_EDGE =
+  "shadow-(--edge) hover:shadow-(--edge-hover) has-[[data-slot=input-group-control]:focus-visible]:shadow-(--edge-focus) has-[[data-slot][aria-invalid=true]]:shadow-(--edge-invalid)";
+
+const inputGroupVariants = cva(
+  "group/input-group relative flex w-full min-w-0 items-center transition-shadow duration-140 outline-none has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+  {
+    defaultVariants: {
+      variant: "default",
+    },
+    variants: {
+      variant: {
+        command: "h-12 *:data-[slot=input-group-addon]:pl-3.5",
+        default: `h-(--field-height) rounded-md bg-field ${FIELD_EDGE}`,
+        prominent: `h-11 rounded-xl bg-card ${FIELD_EDGE}`,
+      },
+    },
+  },
+);
+
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- a fieldset carries its own border, padding and min-inline-size; the group role on a div keeps the input's box model */
-const InputGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
+const InputGroup = ({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) => (
   <div
     data-slot="input-group"
     role="group"
-    className={cn(
-      "group/input-group relative flex h-(--field-height) w-full min-w-0 items-center rounded-md bg-field shadow-(--edge) transition-shadow duration-140 outline-none hover:shadow-(--edge-hover) has-[[data-slot=input-group-control]:focus-visible]:shadow-(--edge-focus) has-[[data-slot][aria-invalid=true]]:shadow-(--edge-invalid) has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
-      className,
-    )}
+    className={cn(inputGroupVariants({ variant }), className)}
     {...props}
   />
 );
@@ -33,8 +53,8 @@ const inputGroupAddonVariants = cva(
           "order-last w-full justify-start px-2.5 pb-2 group-has-[>input]/input-group:pb-2 [.border-t]:pt-2",
         "block-start":
           "order-first w-full justify-start px-2.5 pt-2 group-has-[>input]/input-group:pt-2 [.border-b]:pb-2",
-        "inline-end": "order-last pr-2 has-[>button]:-mr-1 has-[>kbd]:mr-[-0.15rem]",
-        "inline-start": "order-first pl-2 has-[>button]:-ml-1 has-[>kbd]:ml-[-0.15rem]",
+        "inline-end": "order-last pr-2 has-[>button]:-mr-1 has-[>kbd]:-mr-0.5",
+        "inline-start": "order-first pl-2 has-[>button]:-ml-1 has-[>kbd]:-ml-0.5",
       },
     },
   },

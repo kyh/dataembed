@@ -51,7 +51,7 @@ export const DesktopConnectionLink = () => {
     if (!mayConnect) {
       return bridge.onConnectionLink(() => {
         toast.error(
-          "Only workspace owners and admins can connect a database: open the link from a workspace where you're one.",
+          "Only workspace owners and admins can connect a database: open the link from a workspace where you’re one.",
         );
       });
     }

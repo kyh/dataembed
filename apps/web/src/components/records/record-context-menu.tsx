@@ -46,7 +46,7 @@ const copyRows = async (columns: readonly Field[], rows: DataRecord[], format: C
     await navigator.clipboard.writeText(text);
     toast.success(`Copied ${rows.length === 1 ? "1 row" : `${rows.length} rows`}`);
   } catch {
-    toast.error("Couldn't copy to the clipboard");
+    toast.error("Couldn’t copy to the clipboard");
   }
 };
 
@@ -110,7 +110,7 @@ export const recordMenuItems = (options: RecordMenuOptions) => {
       const { records } = await create(targets.map((row) => duplicateValuesOf(fields, row)));
       toast.success(recordsChanged(object, records.length, "duplicated"), {
         description:
-          "Creating a record is final, so there's no Undo: delete the copy to take it back.",
+          "Creating a record is final, so there’s no Undo: delete the copy to take it back.",
       });
     } catch (error) {
       showError(error instanceof Error ? error : "The record couldn't be duplicated.");

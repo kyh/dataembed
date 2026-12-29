@@ -51,10 +51,10 @@ const InvitationReady = ({
   return (
     <>
       <DialogHeader className="min-w-0">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+        <DialogTitle ref={titleRef} tabIndex={-1}>
           Invitation ready
         </DialogTitle>
-        <DialogDescription className="[overflow-wrap:anywhere]">
+        <DialogDescription>
           {invitation.email} can join {workspaceName} as {roleInSentence(invitation.role)} with this
           link. {INVITATION_EMAIL_NOTES[emailDelivery]}
         </DialogDescription>

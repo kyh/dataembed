@@ -119,7 +119,7 @@ const Rail = ({ layout, user }: { layout: Layout; user: ReactNode }) => {
         ))}
       </nav>
       <div className="flex flex-col items-center gap-0.75">
-        <CustomizeButton label="Customize sidebar" iconOnly className="[&_svg]:size-3.75!" />
+        <CustomizeButton label="Customize sidebar" iconOnly />
         <SearchButton />
       </div>
     </div>
@@ -191,7 +191,7 @@ export const ShellSidebarSkeleton = ({ variant }: { variant: ShellSidebarProps["
     <>
       <div className={RAIL}>
         <div className={HEAD_ROW}>
-          <Skeleton className="size-5 rounded-[5px]" />
+          <Skeleton className="size-5 rounded-sm" />
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">

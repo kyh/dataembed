@@ -39,7 +39,7 @@ export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
           ask();
         }}
       >
-        <InputGroup className="h-11 rounded-xl bg-card">
+        <InputGroup variant="prominent">
           <InputGroupAddon>
             <SparklesIcon />
           </InputGroupAddon>
@@ -72,8 +72,7 @@ export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
               key={prompt}
               type="button"
               variant="secondary"
-              size="sm"
-              className="rounded-full"
+              size="pill"
               onClick={() => {
                 askCopilot(prompt);
               }}

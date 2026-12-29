@@ -19,7 +19,7 @@ interface SettingsPageProps {
   title: ReactNode;
 }
 
-const PAGE_CLASS_NAME = "mx-auto flex w-full max-w-[50rem] flex-col gap-5 px-4 py-8 md:px-10";
+const PAGE_CLASS_NAME = "mx-auto flex w-full max-w-200 flex-col gap-5 px-4 py-8 md:px-10";
 
 const SettingsHeading = ({
   description,

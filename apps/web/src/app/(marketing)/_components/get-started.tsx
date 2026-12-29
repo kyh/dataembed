@@ -19,11 +19,11 @@ const DocsLink = () => (
 
 const WaitlistClosing = () => (
   <>
-    <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
+    <Text tag="h2" variant="displaySM" className="text-balance">
       <TwoTone lead="Join the waitlist." rest="Dataembed is invite-only for now." />
     </Text>
     <div>
-      <Text className="text-muted-foreground max-w-sm text-pretty">
+      <Text tone="muted" className="max-w-sm text-pretty">
         Leave your email and we&apos;ll write once you&apos;re in; then connect your Postgres or
         start on a demo database and ask for the first thing you need.
       </Text>
@@ -37,11 +37,11 @@ const WaitlistClosing = () => (
 
 const SignUpClosing = () => (
   <>
-    <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
+    <Text tag="h2" variant="displaySM" className="text-balance">
       <TwoTone lead="Make it yours." rest="Your data stays where it is." />
     </Text>
     <div>
-      <Text className="text-muted-foreground max-w-sm text-pretty">
+      <Text tone="muted" className="max-w-sm text-pretty">
         Create a workspace, then connect your Postgres or start on a demo database and ask for the
         first thing you need. Hand your own agent a key when you&apos;re ready.
       </Text>
@@ -91,7 +91,7 @@ export const GetStarted = () => (
         <div className="col-span-12 flex flex-col justify-between gap-y-24 p-6 lg:col-span-6">
           <AtRequestTime fallback={CLOSING_SHELL}>{Closing}</AtRequestTime>
         </div>
-        <ShaderPanel seed={11} className="col-span-12 h-96 rounded-lg lg:col-span-6">
+        <ShaderPanel seed={11} corners="inner" className="col-span-12 h-96 lg:col-span-6">
           <ConnectStill />
         </ShaderPanel>
       </Grid>
