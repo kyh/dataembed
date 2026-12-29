@@ -137,6 +137,44 @@ export const FLOWS = {
     surface: "web",
     summary: "Create an API key for an agent and see it listed",
   },
+  "automation-runs": {
+    files: [
+      `${APP}/settings/ai/_components/automation-list.tsx`,
+      `${APP}/settings/ai/_components/automation-runs-dialog.tsx`,
+    ],
+    route: "/<slug>/settings/ai",
+    run: async ({ baseUrl, page, person, slug, stamp, tidy }) => {
+      const name = `Nightly ${stamp}`;
+
+      const { automation, hookSecret } = await api(person).automations.create({
+        name,
+        prompt: "Say hello.",
+        trigger: { kind: "webhook" },
+        workspace: slug,
+      });
+
+      tidy(async () => {
+        await api(person).automations.delete({ automationId: automation.id, workspace: slug });
+      });
+
+      const woken = await fetch(`${baseUrl}/api/hooks/automations/${automation.id}`, {
+        headers: { authorization: `Bearer ${hookSecret ?? ""}` },
+        method: "POST",
+      });
+
+      if (woken.status !== 202) {
+        throw new Error(`the webhook answered ${woken.status}`);
+      }
+
+      await openHydrated(page, `${baseUrl}/${slug}/settings/ai`);
+      await page.getByRole("button", { name: `See runs of ${name}` }).click();
+
+      return [await see(page, `Runs of “${name}”`), await see(page, "0 records changed")];
+    },
+    signsInItself: false,
+    surface: "web",
+    summary: "See an automation's runs (needs the agent: AGENT_MOCK_MODEL=true pnpm dev:web)",
+  },
   "approval-allow": {
     files: [
       `${APP}/settings/ai/_components/approval-list.tsx`,

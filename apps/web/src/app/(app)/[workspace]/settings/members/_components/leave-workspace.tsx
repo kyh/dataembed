@@ -52,7 +52,7 @@ export const LeaveWorkspace = ({
   return (
     <section
       aria-labelledby="leave-workspace"
-      className="flex min-h-14 items-center max-sm:flex-wrap justify-between gap-3 rounded-card border bg-fill-hover px-4 py-2.5"
+      className="flex min-h-14 items-center max-sm:flex-wrap justify-between gap-3 raised px-4 py-2.5"
     >
       <div className="min-w-0 flex-1">
         <h3 id="leave-workspace" className="text-(length:--ui-text) font-medium">

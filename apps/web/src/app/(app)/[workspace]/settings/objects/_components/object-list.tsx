@@ -44,7 +44,7 @@ export const ObjectList = () => {
         list.length > 0 ? (
           <Link
             href={schemaHref(workspace)}
-            className={buttonVariants({ size: "sm", variant: "outline" })}
+            className={buttonVariants({ size: "sm", variant: "secondary" })}
           >
             <WorkflowIcon />
             Schema diagram
@@ -53,7 +53,7 @@ export const ObjectList = () => {
       }
     >
       {list.length > 0 ? (
-        <div className="relative min-w-0 overflow-x-auto rounded-card border bg-fill-hover">
+        <div className="relative min-w-0 overflow-x-auto raised">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>

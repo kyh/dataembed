@@ -109,7 +109,7 @@ export const FieldPicker = <TField extends MenuField>({
       <FacetedTrigger
         render={
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             className={cn("font-normal", className)}
             aria-label="Field"

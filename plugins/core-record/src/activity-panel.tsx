@@ -233,7 +233,7 @@ const EntryItem = ({
           <ActivityUndo entry={entry} className="h-auto px-1" />
         </p>
         {entry.kind === "note_added" ? (
-          <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
+          <p className="mt-1.5 rounded-md bg-fill-hover px-3 py-2 text-sm whitespace-pre-wrap">
             {entry.message}
           </p>
         ) : null}
@@ -267,7 +267,7 @@ const NoteForm = ({ object, recordId }: { object: DataObject; recordId: string }
 
   return (
     <form
-      className="flex flex-col gap-2 rounded-card border bg-fill-hover p-2"
+      className="flex flex-col gap-2 raised p-2"
       onSubmit={(event) => {
         event.preventDefault();
 

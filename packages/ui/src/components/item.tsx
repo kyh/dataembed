@@ -30,7 +30,7 @@ const ItemSeparator = ({ className, ...props }: React.ComponentProps<typeof Sepa
 );
 
 const itemVariants = cva(
-  "group/item flex w-full flex-wrap items-center rounded-md border text-sm transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-fill-hover",
+  "group/item flex w-full flex-wrap items-center rounded-card text-sm transition-[background-color,box-shadow] duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [a]:hover:bg-fill-hover",
   {
     defaultVariants: {
       size: "default",
@@ -43,9 +43,9 @@ const itemVariants = cva(
         xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0",
       },
       variant: {
-        default: "border-transparent",
-        muted: "border-transparent bg-muted/50",
-        outline: "border-border",
+        default: "",
+        muted: "bg-fill-hover",
+        outline: "bg-card shadow-(--edge) [a]:hover:bg-card [a]:hover:shadow-(--edge-hover)",
       },
     },
   },

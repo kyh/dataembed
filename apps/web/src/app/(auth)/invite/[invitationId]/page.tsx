@@ -32,7 +32,7 @@ const SignedOut = ({ invitationId }: { invitationId: string }) => {
           </Link>
           <Link
             href={authPageHref("/auth/register", back)}
-            className={buttonVariants({ variant: "outline" })}
+            className={buttonVariants({ variant: "secondary" })}
           >
             Create account
           </Link>

@@ -35,3 +35,8 @@ export const formatRelative = (
 
   return formatOlder(value);
 };
+
+const USD = new Intl.NumberFormat("en-US", { currency: "USD", style: "currency" });
+
+/** What AI work cost, in dollars. */
+export const formatCents = (cents: number) => USD.format(cents / 100);

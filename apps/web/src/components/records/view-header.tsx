@@ -108,7 +108,7 @@ const SetKeyLink = ({ object }: { object: DataObject }) => {
   return object.keyColumns === null && maySetKey ? (
     <Link
       href={objectSettingsHref(workspace, object.slug)}
-      className={buttonVariants({ size: "sm", variant: "outline" })}
+      className={buttonVariants({ size: "sm", variant: "secondary" })}
     >
       <KeyRoundIcon />
       <span className="max-sm:sr-only">Set key</span>

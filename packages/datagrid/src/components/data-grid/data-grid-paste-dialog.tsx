@@ -93,7 +93,7 @@ const PasteDialog = <TData extends RowData>({ paste, table }: PasteDialogProps<T
         </RadioGroup>
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               table.cancelPaste();
             }}

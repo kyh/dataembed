@@ -73,7 +73,7 @@ const Published = ({ url }: { url: string }) => (
       <Input readOnly value={url} aria-label="Public link" className="font-mono text-xs" />
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         onClick={() => {
           void navigator.clipboard.writeText(url).then(() => toast.success("Link copied"));
         }}

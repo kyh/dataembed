@@ -120,7 +120,7 @@ const FoundRow = ({ found, onAdd }: { found: Found; onAdd: () => void }) => (
         {found.hasPassword ? " · password in ~/.pgpass" : ""}
       </span>
     </span>
-    <Button type="button" size="xs" variant="outline" onClick={onAdd}>
+    <Button type="button" size="xs" variant="secondary" onClick={onAdd}>
       <PlusIcon />
       Add<span className="sr-only"> {found.name}</span>
     </Button>
@@ -150,7 +150,7 @@ const FoundList = ({ desktop }: { desktop: DesktopBridge }) => {
       works: paste it in Connect.
     </p>
   ) : (
-    <ul className="divide-y rounded-md border">
+    <ul className="divide-y raised">
       {found.map((entry) => (
         <FoundRow
           key={`${entry.source}:${urlOf(entry)}`}
@@ -291,10 +291,10 @@ const ThisMacCard = ({
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-card border bg-fill-hover p-4">
+    <section className="flex flex-col gap-3 raised p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fill-hover">
             <LaptopIcon className="size-4 text-muted-foreground" />
           </span>
           <div className="min-w-0">

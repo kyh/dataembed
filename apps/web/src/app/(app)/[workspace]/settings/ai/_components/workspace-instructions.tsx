@@ -21,7 +21,7 @@ const InstructionsShown = ({ plugin }: { plugin: WorkspacePluginDetail | null })
           None yet. Agents follow the app&apos;s own guide only.
         </p>
       ) : (
-        <p className="rounded-md border bg-muted/40 p-3 text-sm whitespace-pre-wrap">{stored}</p>
+        <p className="rounded-md bg-fill-hover p-3 text-sm whitespace-pre-wrap">{stored}</p>
       )}
       <AgentPluginFooter
         action={<AskToChange label="Ask the copilot to change them" prompt={ASK} />}

@@ -44,7 +44,7 @@ export const SiteMenu = ({ cta, links }: SiteMenuProps) => {
         anchor={below}
         container={below}
         sideOffset={8}
-        className="bg-card shadow-foreground/5 w-(--anchor-width) gap-10 rounded-xl p-6 shadow-xl ring-0"
+        className="bg-card shadow-foreground/5 w-(--anchor-width) gap-10 rounded-xl border border-input p-6 shadow-xl ring-0"
       >
         <nav aria-label="Main" className="flex flex-col items-start gap-2">
           {links.map((link) => (

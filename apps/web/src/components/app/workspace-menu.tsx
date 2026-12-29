@@ -267,15 +267,15 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
             <UserIcon />
             Account
           </DropdownMenuLinkItem>
-          <DropdownMenuGroup className="flex h-7.5 items-center gap-2 pr-1 pl-2">
-            <SunMoonIcon aria-hidden="true" className="size-4 shrink-0 text-subtle-foreground" />
-            <DropdownMenuLabel className="flex-1 p-0 text-(length:--ui-text) font-normal text-foreground">
+          <DropdownMenuGroup className="flex h-8 items-center gap-2.25 pr-1 pl-2.5">
+            <SunMoonIcon aria-hidden="true" className="size-3.75 shrink-0 text-subtle-foreground" />
+            <DropdownMenuLabel className="flex-1 p-0 text-(length:--ui-text) font-normal text-muted-foreground">
               Theme
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={theme}
               onValueChange={setTheme}
-              className="flex gap-px rounded-md bg-fill-selected p-0.5"
+              className="flex rounded-lg bg-fill-hover p-0.5"
             >
               {THEMES.map((option) => (
                 <DropdownMenuRadioItem
@@ -284,7 +284,7 @@ export const WorkspaceMenu = ({ email, name }: WorkspaceMenuProps) => {
                   aria-label={option.label}
                   title={option.label}
                   closeOnClick={false}
-                  className="size-5.5 min-h-0 justify-center rounded-[5px] p-0 focus:bg-fill-hover data-checked:bg-background data-checked:shadow-lift [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground *:data-[slot=dropdown-menu-radio-item-indicator]:hidden"
+                  className="size-6 min-h-0 justify-center rounded-(--control-radius) p-0 data-checked:bg-card data-checked:shadow-(--edge) dark:data-checked:bg-muted touch:min-h-0 [&_svg:not([class*='size-'])]:size-3.5 data-checked:[&_svg]:text-foreground *:data-[slot=dropdown-menu-radio-item-indicator]:hidden"
                 >
                   <option.icon />
                 </DropdownMenuRadioItem>

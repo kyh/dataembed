@@ -20,7 +20,6 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 import { Switch } from "@repo/ui/components/switch";
-import { cn } from "cn";
 import { CalendarIcon } from "lucide-react";
 import { use, useId, useState } from "react";
 
@@ -46,7 +45,7 @@ const CustomRange = ({
         render={
           <Button
             aria-label={chosen === null ? "Pick dates" : `Dates: ${periodLabelOf(chosen)}`}
-            variant={chosen === null ? "ghost" : "outline"}
+            variant={chosen === null ? "ghost" : "secondary"}
             size="sm"
           />
         }
@@ -283,17 +282,12 @@ const ChipButton = ({
   onClick: () => void;
   pressed: boolean;
 }) => (
-  <button
-    type="button"
+  <Button
     aria-pressed={pressed}
+    size="sm"
+    variant={pressed ? "default" : "secondary"}
     onClick={onClick}
-    className={cn(
-      "h-7 rounded-full border px-2.5 text-xs transition-colors",
-      pressed
-        ? "border-primary bg-primary text-primary-foreground"
-        : "bg-field text-foreground hover:bg-fill-hover",
-    )}
   >
     {children}
-  </button>
+  </Button>
 );

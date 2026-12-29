@@ -36,7 +36,7 @@ const BesideToggleButton = ({
       <TooltipTrigger
         render={
           <Button
-            variant={open ? "secondary" : "ghost"}
+            variant="ghost"
             size="icon-sm"
             aria-pressed={occupant ? open : undefined}
             aria-label={label}

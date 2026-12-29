@@ -12,7 +12,7 @@ export const CopilotWelcome = ({ unavailable }: { unavailable: string | null }) 
       </p>
     </div>
     {unavailable === null ? null : (
-      <output className="flex items-start gap-2 rounded-card border bg-fill-hover p-4 text-sm font-medium">
+      <output className="flex items-start gap-2 raised p-4 text-sm font-medium">
         <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
         {unavailable}
       </output>

@@ -58,7 +58,7 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
       <Button
         type="button"
         size="sm"
-        variant="outline"
+        variant="secondary"
         onClick={() => {
           setOpen(true);
         }}

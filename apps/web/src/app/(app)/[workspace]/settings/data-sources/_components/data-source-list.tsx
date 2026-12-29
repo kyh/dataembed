@@ -92,14 +92,14 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
         />
       ) : null}
       {empty ? null : (
-        <ul className="divide-y rounded-card border bg-fill-hover">
+        <ul className="divide-y raised">
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>
               <Link
                 href={dataSourceSettingsHref(workspace, source.id)}
                 className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fill-hover">
                   <Icon
                     name={source.demo === null ? "database" : "layout-template"}
                     className="size-4 text-muted-foreground"

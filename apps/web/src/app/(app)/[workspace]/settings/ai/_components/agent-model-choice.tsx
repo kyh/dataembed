@@ -93,7 +93,7 @@ const ModelPicker = ({
       <PopoverTrigger
         render={
           <Button
-            variant="outline"
+            variant="secondary"
             className="w-full max-w-md justify-between font-normal"
             loading={setModel.isPending}
           />

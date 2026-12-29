@@ -1,6 +1,7 @@
 "use client";
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { POPUP } from "@repo/ui/lib/popup";
 import { cn } from "cn";
 
 const Popover = ({ ...props }: PopoverPrimitive.Root.Props) => (
@@ -42,10 +43,7 @@ const PopoverContent = ({
     >
       <PopoverPrimitive.Popup
         data-slot="popover-content"
-        className={cn(
-          "z-50 flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-xl border border-input bg-popover p-4 text-(length:--ui-text) text-popover-foreground shadow-pop outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className,
-        )}
+        className={cn(POPUP, "flex w-72 flex-col gap-3 p-3.5 text-(length:--ui-text)", className)}
         {...props}
       />
     </PopoverPrimitive.Positioner>

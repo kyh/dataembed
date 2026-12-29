@@ -47,7 +47,7 @@ export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
 
   return (
     <Button
-      variant={node.variant ?? "default"}
+      variant={node.variant === "outline" ? "secondary" : node.variant}
       size="sm"
       loading={write.isPending}
       disabled={state.status !== "readable"}

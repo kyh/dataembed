@@ -47,7 +47,7 @@ const ContextChip = ({ context }: { context: PageContext }) => {
   return (
     <span
       title="The copilot sees what's on this page"
-      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border bg-muted/40 px-1.5 text-xs font-normal"
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md bg-fill-hover px-1.5 text-xs font-normal"
     >
       <AtSignIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="truncate">{label}</span>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { contract } from "@repo/contract";
 import { SCOPES, scopeSchema } from "@repo/contract/access";
 import { procedureAt } from "@repo/contract/agent-catalog";
 import { actsInWorkspace } from "@repo/contract/base";
@@ -82,12 +83,14 @@ describe("OpenAPI spec", async () => {
     assert.ok(URL.canParse(spec.externalDocs.url));
     assert.ok(URL.canParse(spec.info.contact.url));
 
-    for (const path of ["/records/list", "/records/create", "/objects/get", "/actions/run"]) {
-      assert.ok(
-        operations.some((operation) => operation.path === path),
-        path,
-      );
-    }
+    assert.deepEqual(
+      operations.map(({ path }) => path).toSorted(),
+      Object.entries(contract)
+        .flatMap(([namespace, router]) =>
+          Object.keys(router).map((procedure) => `/${namespace}/${procedure}`),
+        )
+        .toSorted(),
+    );
   });
 
   test("a body names the workspace exactly when its procedure acts in one", () => {

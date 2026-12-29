@@ -10,6 +10,10 @@ const Dialog = ({ ...props }: DialogPrimitive.Root.Props) => (
   <DialogPrimitive.Root data-slot="dialog" {...props} />
 );
 
+const DialogTrigger = ({ ...props }: DialogPrimitive.Trigger.Props) => (
+  <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+);
+
 const DialogPortal = ({ ...props }: DialogPrimitive.Portal.Props) => (
   <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 );
@@ -22,7 +26,7 @@ const DialogOverlay = ({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   <DialogPrimitive.Backdrop
     data-slot="dialog-overlay"
     className={cn(
-      "fixed inset-0 isolate z-50 bg-black/20 duration-150 dark:bg-black/45 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+      "fixed inset-0 isolate z-50 bg-black/16 duration-200 dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-160 data-closed:fade-out-0",
       className,
     )}
     {...props}
@@ -42,7 +46,7 @@ const DialogContent = ({
     <DialogPrimitive.Popup
       data-slot="dialog-content"
       className={cn(
-        "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] overflow-y-auto gap-4 rounded-xl border border-input bg-popover p-4.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-150 ease-enter outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+        "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-2xl bg-popover p-5 text-(length:--ui-text) text-popover-foreground shadow-overlay duration-240 ease-enter outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-open:slide-in-from-bottom-1.5 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-98 sm:max-w-120 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-sm:duration-320 max-sm:data-open:zoom-in-100 max-sm:data-open:slide-in-from-bottom max-sm:data-closed:zoom-out-100 max-sm:data-closed:slide-out-to-bottom",
         className,
       )}
       {...props}
@@ -62,7 +66,7 @@ const DialogContent = ({
 );
 
 const DialogHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div data-slot="dialog-header" className={cn("flex flex-col gap-1.5", className)} {...props} />
+  <div data-slot="dialog-header" className={cn("flex flex-col gap-1 pr-8", className)} {...props} />
 );
 
 const DialogFooter = ({
@@ -75,7 +79,7 @@ const DialogFooter = ({
 }) => (
   <div
     data-slot="dialog-footer"
-    className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+    className={cn("flex flex-wrap items-center justify-end gap-2", className)}
     {...props}
   >
     {children}
@@ -88,7 +92,10 @@ const DialogFooter = ({
 const DialogTitle = ({ className, ...props }: DialogPrimitive.Title.Props) => (
   <DialogPrimitive.Title
     data-slot="dialog-title"
-    className={cn("font-heading text-title leading-5 font-semibold wrap-anywhere", className)}
+    className={cn(
+      "font-heading text-[length:calc(var(--ui-text)+0.125rem)] leading-5.5 font-medium wrap-anywhere",
+      className,
+    )}
     {...props}
   />
 );
@@ -97,7 +104,7 @@ const DialogDescription = ({ className, ...props }: DialogPrimitive.Description.
   <DialogPrimitive.Description
     data-slot="dialog-description"
     className={cn(
-      "text-[12.5px] leading-normal wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+      "leading-5 wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
       className,
     )}
     {...props}
@@ -114,4 +121,5 @@ export {
   DialogOverlay,
   DialogPortal,
   DialogTitle,
+  DialogTrigger,
 };

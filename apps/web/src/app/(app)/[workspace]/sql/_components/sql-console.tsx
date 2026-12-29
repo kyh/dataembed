@@ -48,7 +48,7 @@ const NoSources = ({ workspace }: { workspace: string }) => (
     <p className="text-muted-foreground">Connect a database to query it here.</p>
     <Link
       href={settingsHref(workspace, "data-sources")}
-      className={buttonVariants({ size: "sm", variant: "outline" })}
+      className={buttonVariants({ size: "sm", variant: "secondary" })}
     >
       Data sources
     </Link>
