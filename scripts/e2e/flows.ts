@@ -293,6 +293,42 @@ export const FLOWS = {
     surface: "web",
     summary: "Change a record's field, undo it, and see the old value back",
   },
+  "docs-from-site": {
+    files: [
+      "apps/web/src/components/site/site-theme.tsx",
+      "apps/web/src/app/styles/globals.css",
+      "apps/web/src/app/(docs)/docs/layout.tsx",
+    ],
+    route: "/docs",
+    run: async ({ baseUrl, page }) => {
+      const pageGround = async () =>
+        z.string().parse(await page.evaluate("getComputedStyle(document.body).backgroundColor"));
+
+      await page.emulateMedia({ colorScheme: "dark" });
+      await openHydrated(page, `${baseUrl}/docs`);
+      const dark = await pageGround();
+      await openHydrated(page, baseUrl);
+      const light = await pageGround();
+
+      if (light === dark) {
+        throw new Error(`the site is on the docs' dark ground, ${dark}`);
+      }
+
+      await page.getByRole("link", { exact: true, name: "Docs" }).first().click();
+      await page.waitForURL(`${baseUrl}/docs`);
+      const opened = await see(page, "How it fits together");
+      const followed = await pageGround();
+
+      if (followed !== dark) {
+        throw new Error(`the docs opened from the site on ${followed}, not ${dark}`);
+      }
+
+      return [opened, `Dark ground: ${followed}`];
+    },
+    signsInItself: true,
+    surface: "web",
+    summary: "Open the docs from the site in dark mode: the site is light, the docs stay dark",
+  },
   "sign-in": {
     files: [
       "apps/web/src/app/(auth)/_components/auth-form.tsx",
