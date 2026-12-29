@@ -1,10 +1,11 @@
 "use client";
 
 import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
-import { Button } from "@repo/ui/components/button";
+import { InputGroupButton } from "@repo/ui/components/input-group";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
+import { CornerDownLeftIcon, MailIcon } from "lucide-react";
 import { useState } from "react";
 
 import { orpc } from "#/orpc/client.ts";
@@ -42,7 +43,10 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
 
   return (
     <form
-      className={cn("flex items-start gap-2", className)}
+      className={cn(
+        "[--field-height:2.25rem] touch:[--field-height:2.75rem] [&_input]:pt-0 [&_input]:pb-0.5 [&_input]:leading-5",
+        className,
+      )}
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -62,13 +66,22 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
             autoComplete="email"
             autoCorrect="off"
             required
-            className="min-w-0 flex-1"
+            startAddon={<MailIcon />}
+            endAddon={
+              <InputGroupButton
+                type="submit"
+                size="icon-sm"
+                className="size-7 text-subtle-foreground group-has-[input:not(:placeholder-shown)]/input-group:text-foreground hover:text-foreground focus-visible:text-foreground touch:-mr-1 touch:size-9"
+                aria-label="Join the waitlist"
+                title="Join the waitlist"
+                loading={join.isPending}
+              >
+                <CornerDownLeftIcon />
+              </InputGroupButton>
+            }
           />
         )}
       </form.AppField>
-      <Button type="submit" loading={join.isPending}>
-        Join the waitlist
-      </Button>
     </form>
   );
 };

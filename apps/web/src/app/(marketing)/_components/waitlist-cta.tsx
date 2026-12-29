@@ -20,13 +20,16 @@ export const WaitlistCta = ({ className }: { className?: string }) => {
   if (isPending) {
     return (
       <Skeleton
-        className={cn("bg-muted min-h-9 animate-pulse rounded-lg after:hidden", className)}
+        className={cn(
+          "bg-muted min-h-9 touch:min-h-11 animate-pulse rounded-lg after:hidden",
+          className,
+        )}
       />
     );
   }
 
   return (
-    <div className={cn("flex min-h-9", className)}>
+    <div className={cn("flex min-h-9 touch:min-h-11", className)}>
       {session ? (
         <Link href={APP_ENTRY_PATH} className={siteButtonVariants()}>
           Open your workspace
