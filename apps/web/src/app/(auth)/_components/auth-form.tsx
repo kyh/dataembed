@@ -15,6 +15,7 @@ import { answerOf } from "#/auth/auth-answer.ts";
 import { authClient } from "#/auth/auth-client.ts";
 import { safeNextPath } from "#/auth/next-path.ts";
 import { codeErrorMessage, SIGN_IN_CODE_LENGTH, UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
+import { ChatGPTButton } from "#/components/auth/chatgpt-button.tsx";
 import { ClaudeButton } from "#/components/auth/claude-button.tsx";
 import { CodeField } from "#/components/forms/code-field.tsx";
 import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
@@ -201,10 +202,10 @@ const CodeStep = ({ email, name, onAnswer, onBack }: CodeStepProps) => {
   );
 };
 
-const NoEmail = ({ claudeEnabled }: { claudeEnabled: boolean }) => (
+const NoEmail = ({ providers }: { providers: string[] }) => (
   <p className="text-muted-foreground text-sm">
-    {claudeEnabled
-      ? "This deployment sends no email, so sign in with Claude."
+    {providers.length > 0
+      ? `This deployment sends no email, so sign in with ${providers.join(" or ")}.`
       : "This deployment sends no email and has no other sign-in, so nobody can sign in yet. Ask whoever runs it."}
   </p>
 );
@@ -213,6 +214,7 @@ export type AuthFormType = "login" | "register";
 
 type AuthFormProps = {
   type: AuthFormType;
+  chatgptEnabled: boolean;
   claudeEnabled: boolean;
   /** Claude's connector dialog sent the person (`idp_hint=claude`): open on Claude alone. */
   claudeFirst: boolean;
@@ -222,10 +224,11 @@ type AuthFormProps = {
   initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-/** Signs in or up: Claude, or an email address and the code sent to it. */
+/** Signs in or up: Claude, ChatGPT, or an email address and the code sent to it. */
 export const AuthForm = ({
   className,
   type,
+  chatgptEnabled,
   claudeEnabled,
   claudeFirst,
   emailEnabled,
@@ -237,6 +240,8 @@ export const AuthForm = ({
   const [claudeOnly, setClaudeOnly] = useState(claudeFirst);
   const latest = useRef<SignInAttempt>(initial);
   const busy = inFlight(attempt);
+
+  const providers = [...(claudeEnabled ? ["Claude"] : []), ...(chatgptEnabled ? ["ChatGPT"] : [])];
 
   const send = (event: SignInEvent) => {
     const after = nextAttempt(latest.current, event);
@@ -356,8 +361,21 @@ export const AuthForm = ({
   return (
     <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
       <Notice attempt={attempt} />
-      {claudeEnabled && claudeButton}
-      {claudeEnabled && emailEnabled && (
+      {providers.length > 0 && (
+        <div className="grid gap-2">
+          {claudeEnabled && claudeButton}
+          {chatgptEnabled && (
+            <ChatGPTButton
+              className="w-full"
+              redirecting={busy === "chatgpt"}
+              onClick={() => {
+                continueWith("chatgpt");
+              }}
+            />
+          )}
+        </div>
+      )}
+      {providers.length > 0 && emailEnabled && (
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
             <span className="w-full border-t" />
@@ -411,9 +429,9 @@ export const AuthForm = ({
           </Button>
         </form>
       ) : (
-        <NoEmail claudeEnabled={claudeEnabled} />
+        <NoEmail providers={providers} />
       )}
-      {(type === "register" || claudeEnabled) && <SignUpTerms />}
+      {(type === "register" || providers.length > 0) && <SignUpTerms />}
     </div>
   );
 };

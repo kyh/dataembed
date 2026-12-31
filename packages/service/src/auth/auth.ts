@@ -17,6 +17,7 @@ import { env } from "../env.ts";
 import { createPersonalWorkspace } from "../workspace/workspaces.ts";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url.ts";
 import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema.ts";
+import { chatgptSignInOf, requireChatGPTIssuer } from "./chatgpt-sign-in.ts";
 import { claudeSignInOf, requireClaudeIssuer } from "./claude-sign-in.ts";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip.ts";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin.ts";
@@ -30,6 +31,11 @@ const claudeSignIn = claudeSignInOf(env);
 
 /** Off, the login page offers no Claude button and no Continue with Claude page. */
 export const claudeSignInEnabled = claudeSignIn !== null;
+
+const chatgptSignIn = chatgptSignInOf(env);
+
+/** Off, the login page offers no ChatGPT button. */
+export const chatgptSignInEnabled = chatgptSignIn !== null;
 
 const clientIp = clientIpConfig({
   header: env.AUTH_CLIENT_IP_HEADER,
@@ -92,6 +98,7 @@ const SIGN_IN_CODE_PATH = "/sign-in/email-otp";
 // WARNING: better-auth checks no origin on a code's sign-in and answers success when its sender throws.
 const guardSignInCodes = createAuthMiddleware(async (ctx) => {
   await requireClaudeIssuer(ctx);
+  await requireChatGPTIssuer(ctx);
 
   if (ctx.path === SIGN_IN_CODE_PATH) {
     await formCsrfMiddleware(ctx);
@@ -212,7 +219,9 @@ const createAuth = () =>
       emailOTP({ sendVerificationOTP: sendCode }),
       workspacePlugin,
       ...oauthPlugins(),
-      genericOAuth({ config: claudeSignIn === null ? [] : [claudeSignIn] }),
+      genericOAuth({
+        config: [claudeSignIn, chatgptSignIn].filter((provider) => provider !== null),
+      }),
       nextCookies(),
     ],
     rateLimit: {
