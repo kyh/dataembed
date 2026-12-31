@@ -63,6 +63,9 @@ const configSchema = z.object({
   BETTER_AUTH_SECRET: z.string().optional(),
   BETTER_AUTH_URL: origin,
 
+  CHATGPT_CLIENT_ID: optionalText,
+  CHATGPT_CLIENT_SECRET: optionalText,
+
   CLAUDE_CLIENT_ID: optionalText,
   CLAUDE_CLIENT_SECRET: optionalText,
 

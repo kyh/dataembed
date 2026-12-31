@@ -19,6 +19,7 @@ const byEmail: SignInAttempt = {
 
 const enteringCode: SignInAttempt = { email: "ada@example.com", kind: "code", name: "Ada" };
 const byClaude: SignInAttempt = { kind: "submitting", via: "claude" };
+const byChatGPT: SignInAttempt = { kind: "submitting", via: "chatgpt" };
 const leaving: SignInAttempt = { by: "page", kind: "redirecting", via: "email" };
 
 const startEmail: SignInEvent = {
@@ -141,8 +142,9 @@ describe("nextAttempt", () => {
     }
   });
 
-  test("Claude answering without handing off fails", () => {
+  test("a provider answering without handing off fails, by its name", () => {
     assert.match(failureOf(nextAttempt(byClaude, answered({}))) ?? "", /Claude/u);
+    assert.match(failureOf(nextAttempt(byChatGPT, answered({}))) ?? "", /ChatGPT/u);
   });
 
   test("an answer to nothing is refused", () => {

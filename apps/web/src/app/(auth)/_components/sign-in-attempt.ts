@@ -9,7 +9,7 @@ import { UNREACHABLE_MESSAGE } from "#/auth/sign-in-code.ts";
 type Via = "email" | Provider;
 
 /** A sign-in that hands the person to another site and back. */
-export type Provider = "claude";
+export type Provider = "chatgpt" | "claude";
 
 /**
  * One sign-in or sign-up, from the press to the page leaving, and the notice it left. By email
@@ -44,6 +44,7 @@ const CODE_PATTERN = /^\w{1,64}$/u;
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
 const NOT_STARTED_MESSAGES = {
+  chatgpt: "ChatGPT sign-in didn't start. Try again.",
   claude: "Claude sign-in didn't start. Try again.",
 } as const satisfies Record<Provider, string>;
 
