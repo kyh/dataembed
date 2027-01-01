@@ -283,7 +283,7 @@ const SpecRecords = ({ node }: { node: UiNodeOf<"recordList"> | UiNodeOf<"record
     .filter((field) => field.id !== object.labelFieldId);
 
   return (
-    <div className="overflow-x-auto raised">
+    <div className="scroll-cue-x overflow-x-auto raised">
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>

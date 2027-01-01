@@ -27,7 +27,7 @@ const SettingsHeading = ({
   id,
   title,
 }: Pick<SettingsPageProps, "description" | "headingRef" | "title"> & { id?: string }) => (
-  <div className="min-w-0 flex-1">
+  <div className="min-w-0 flex-1 max-sm:basis-60">
     <h1
       id={id}
       ref={headingRef}

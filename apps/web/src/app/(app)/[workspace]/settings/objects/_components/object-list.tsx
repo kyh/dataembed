@@ -53,7 +53,7 @@ export const ObjectList = () => {
       }
     >
       {list.length > 0 ? (
-        <div className="relative min-w-0 overflow-x-auto raised">
+        <div className="relative min-w-0 scroll-cue-x overflow-x-auto raised">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>

@@ -306,7 +306,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: DataObject }
           Columns of the table. Add one in its database, then sync the data source.
         </p>
       </div>
-      <div className="relative min-w-0 overflow-x-auto raised">
+      <div className="relative min-w-0 scroll-cue-x overflow-x-auto raised">
         <table className="w-full min-w-xl text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
