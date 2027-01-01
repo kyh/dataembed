@@ -271,7 +271,7 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
                     headers.pushValue({ name: "", value: "" });
                   }}
                 >
-                  <PlusIcon />
+                  <PlusIcon data-icon="inline-start" />
                   Add header
                 </Button>
                 <p className="text-xs text-muted-foreground">

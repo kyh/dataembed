@@ -78,7 +78,7 @@ const Published = ({ url }: { url: string }) => (
           void navigator.clipboard.writeText(url).then(() => toast.success("Link copied"));
         }}
       >
-        <CopyIcon />
+        <CopyIcon data-icon="inline-start" />
         Copy
       </Button>
     </div>

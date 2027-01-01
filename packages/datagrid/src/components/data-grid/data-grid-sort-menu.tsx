@@ -157,7 +157,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
             <PopoverTrigger
               render={<Button variant="ghost" size="sm" onKeyDown={onTriggerKeyDown} />}
             >
-              <ArrowDownUpIcon />
+              <ArrowDownUpIcon data-icon="inline-start" />
               <span className="max-sm:sr-only">Sort</span>
             </PopoverTrigger>
           )}

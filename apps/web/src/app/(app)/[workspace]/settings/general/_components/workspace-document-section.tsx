@@ -84,7 +84,7 @@ const ImportDialog = ({
         })}
         data-disabled={read.isPending || install.isPending ? "" : undefined}
       >
-        <UploadIcon />
+        <UploadIcon data-icon="inline-start" />
         Choose a file
         <input
           type="file"

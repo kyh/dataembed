@@ -75,11 +75,16 @@ interface OptionBadgeProps extends Omit<SelectOptionBadgeProps, "children" | "co
   value: string;
 }
 
-/** A select cell's value: its option's chip, or the raw value when no option matches. */
+/**
+ * A select cell's value: its option's chip, or the raw value when no option matches. The chip sits
+ * on the middle of the cell's line, level with the text in the cells beside it.
+ */
 export const OptionBadge = ({ option, value, ...props }: OptionBadgeProps) => (
-  <SelectOptionBadge color={option?.color} {...props}>
-    {option?.label ?? value}
-  </SelectOptionBadge>
+  <span className="flex h-lh items-center">
+    <SelectOptionBadge color={option?.color} {...props}>
+      {option?.label ?? value}
+    </SelectOptionBadge>
+  </span>
 );
 
 interface SelectOptionBadgeListProps {
@@ -111,7 +116,7 @@ export const SelectOptionBadgeList = ({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1 overflow-hidden">
+    <div className="-my-[calc((--spacing(5)-1lh)/2)] flex flex-wrap items-center gap-1 overflow-hidden">
       {visibleLabels.map((label, index) => (
         <SelectOptionBadge
           key={values[index]}

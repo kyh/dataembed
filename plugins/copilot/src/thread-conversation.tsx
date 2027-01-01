@@ -68,7 +68,7 @@ const ThreadMessage = ({ item }: { item: MessageItem }) =>
 
 const NewThreadButton = ({ onNew }: { onNew: () => void }) => (
   <Button type="button" variant="secondary" size="xs" className="w-fit" onClick={onNew}>
-    <PlusIcon />
+    <PlusIcon data-icon="inline-start" />
     New thread
   </Button>
 );

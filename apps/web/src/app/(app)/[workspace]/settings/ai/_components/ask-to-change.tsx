@@ -20,7 +20,7 @@ export const AskToChange = ({ label, prompt }: { label: string; prompt: string }
         ask(prompt);
       }}
     >
-      <SparklesIcon />
+      <SparklesIcon data-icon="inline-start" />
       {label}
     </Button>
   ) : (

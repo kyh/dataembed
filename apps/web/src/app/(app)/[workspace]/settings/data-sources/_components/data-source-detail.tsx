@@ -164,21 +164,21 @@ type SourceActionsState = ReturnType<typeof useSourceActions>;
 
 const EditButton = ({ actions }: { actions: SourceActionsState }) => (
   <Button variant="secondary" size="sm" onClick={actions.handleEdit}>
-    <PencilIcon />
+    <PencilIcon data-icon="inline-start" />
     Edit
   </Button>
 );
 
 const SyncButton = ({ actions }: { actions: SourceActionsState }) => (
   <Button variant="secondary" size="sm" loading={actions.syncPending} onClick={actions.handleSync}>
-    <RefreshCwIcon />
+    <RefreshCwIcon data-icon="inline-start" />
     Sync
   </Button>
 );
 
 const TestButton = ({ actions }: { actions: SourceActionsState }) => (
   <Button variant="secondary" size="sm" loading={actions.testPending} onClick={actions.handleTest}>
-    <PlugZapIcon />
+    <PlugZapIcon data-icon="inline-start" />
     Test again
   </Button>
 );
@@ -306,7 +306,7 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
       {offered.sync ? <SyncButton actions={actions} /> : null}
       {offered.disconnect ? (
         <Button variant="destructive" size="sm" onClick={confirmDisconnect}>
-          <UnplugIcon />
+          <UnplugIcon data-icon="inline-start" />
           Disconnect
         </Button>
       ) : null}

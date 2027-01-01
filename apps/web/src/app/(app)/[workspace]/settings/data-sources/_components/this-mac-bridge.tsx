@@ -121,7 +121,7 @@ const FoundRow = ({ found, onAdd }: { found: Found; onAdd: () => void }) => (
       </span>
     </span>
     <Button type="button" size="xs" variant="secondary" onClick={onAdd}>
-      <PlusIcon />
+      <PlusIcon data-icon="inline-start" />
       Add<span className="sr-only"> {found.name}</span>
     </Button>
   </li>
@@ -323,7 +323,7 @@ const ThisMacCard = ({
               disabled={stop.isPending}
               onClick={useThisMac}
             >
-              <LaptopIcon />
+              <LaptopIcon data-icon="inline-start" />
               Use this Mac
             </Button>
           ) : null}

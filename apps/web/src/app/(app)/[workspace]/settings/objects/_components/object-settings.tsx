@@ -375,7 +375,7 @@ const FieldsTable = ({ fields, object }: { fields: Field[]; object: DataObject }
                       setEditingFieldId(field.id);
                     }}
                   >
-                    <PencilIcon />
+                    <PencilIcon data-icon="inline-start" />
                     Edit
                   </Button>
                 </td>

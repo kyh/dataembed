@@ -148,7 +148,7 @@ export const SavedQueriesMenu = ({ onOpen }: { onOpen: (query: SavedQuery) => vo
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="ghost" />}>
-        <BookmarkIcon />
+        <BookmarkIcon data-icon="inline-start" />
         Saved
       </PopoverTrigger>
       <PopoverContent align="start" padding="sm" className="w-96 gap-2">

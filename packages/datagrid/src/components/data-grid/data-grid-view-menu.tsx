@@ -34,7 +34,7 @@ export const DataGridViewMenu = <TData extends RowData>({
       {(columnVisibility) => (
         <Faceted>
           <FacetedTrigger render={<Button aria-label="Toggle columns" variant="ghost" size="sm" />}>
-            <Settings2Icon />
+            <Settings2Icon data-icon="inline-start" />
             <span className="max-sm:sr-only">View</span>
           </FacetedTrigger>
           <FacetedContent align="end" className="w-56">

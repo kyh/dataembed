@@ -72,7 +72,7 @@ export const LeaveWorkspace = ({
           confirmLeave();
         }}
       >
-        <LogOutIcon />
+        <LogOutIcon data-icon="inline-start" />
         Leave workspace
       </Button>
     </section>

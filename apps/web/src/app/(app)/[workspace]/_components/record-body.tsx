@@ -138,7 +138,7 @@ const RecordContent = ({ fields, object, recordId, slug, variant }: RecordConten
 
   const deleteButton = object.writeAccess.delete.allowed ? (
     <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
-      <Trash2Icon />
+      <Trash2Icon data-icon="inline-start" />
       <span className="max-sm:sr-only">Delete</span>
     </Button>
   ) : null;

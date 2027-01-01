@@ -361,7 +361,7 @@ export const BridgeList = ({ origin }: { origin: string }) => {
             setAdding({ again: null });
           }}
         >
-          <PlusIcon />
+          <PlusIcon data-icon="inline-start" />
           Add a computer
         </Button>
       </div>

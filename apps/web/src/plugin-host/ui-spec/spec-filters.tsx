@@ -50,7 +50,7 @@ const CustomRange = ({
           />
         }
       >
-        <CalendarIcon />
+        <CalendarIcon data-icon="inline-start" />
         {chosen === null ? null : <span className="tabular-nums">{periodLabelOf(chosen)}</span>}
       </PopoverTrigger>
       <PopoverContent align="start" padding="none" className="w-auto gap-0">
