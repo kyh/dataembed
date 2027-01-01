@@ -220,9 +220,9 @@ spec can't draw, such as an embedded page.
 _Avoid_: iframe (in prose), embed
 
 **Action**:
-A button a plugin adds, with a form for its inputs, run on a record, on selected records or from
-the command menu, by people and agents alike. A workspace plugin's makes one call; a bundled one
-may start a job.
+A button a plugin adds, with a form for its inputs. People and agents run it on a record, on
+selected records or from the command menu. A workspace plugin's action makes one call; a bundled
+plugin's may start a job.
 _Avoid_: command, macro, workflow, script
 
 ### AI

@@ -18,7 +18,7 @@ keep.
 
 The preview's code reads the schema it was built with, so when the branch changes the schema, push
 that first. The guarded push only adds: a drop, a rename or a changed column is the owner's
-`--unguarded`.
+`--unguarded`, and a rename also needs its `--hints` answer, or it is created as new.
 
 ```sh
 pnpm db:push-remote --dry-run   # lists what it would change

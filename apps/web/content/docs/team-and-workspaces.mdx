@@ -10,21 +10,21 @@ A **workspace** is what a team shares: its data sources and objects, views, page
 
 Everyone is an **owner**, an **admin**, a **member** or a **viewer**. A role caps the [scope](./agents.mdx#scopes) of everything acting for that person, their copilot, jobs, API keys and connected apps included: viewers **read**, members also **write**, owners and admins also **admin**.
 
-| What they can do                                                       | Owner | Admin         | Member | Viewer |
-| ---------------------------------------------------------------------- | ----- | ------------- | ------ | ------ |
-| Open every object, record, view and setting; export; run read-only SQL | ✓     | ✓             | ✓      | ✓      |
-| Change views and page layouts and save queries for themselves          | ✓     | ✓             | ✓      | ✓      |
-| Use the copilot (it acts with their role)                              | ✓     | ✓             | ✓      | ✓      |
-| Create, edit, import and delete records                                | ✓     | ✓             | ✓      |        |
-| Make workspace plugins for themselves                                  | ✓     | ✓             | ✓      |        |
-| Rename and hide objects and fields, edit a field's options             | ✓     | ✓             | ✓      |        |
-| Run plugin actions, connect agents that write                          | ✓     | ✓             | ✓      |        |
-| Save views, layouts, queries and workspace plugins for everyone        | ✓     | ✓             |        |        |
-| Connect data sources and change their connection, delete fields        | ✓     | ✓             |        |        |
-| Turn plugins on and off, change their settings, create API keys        | ✓     | ✓             |        |        |
-| Allow an agent's change that can't be undone, once or always           | ✓     | ✓             |        |        |
-| Invite, change roles, remove people, rename the workspace              | ✓     | ✓, not owners |        |        |
-| Delete the workspace                                                   | ✓     |               |        |        |
+| What they can do                                                                     | Owner | Admin         | Member | Viewer |
+| ------------------------------------------------------------------------------------ | ----- | ------------- | ------ | ------ |
+| Open every object, record, view and setting; export; run read-only SQL               | ✓     | ✓             | ✓      | ✓      |
+| Change views and page layouts and save queries for themselves                        | ✓     | ✓             | ✓      | ✓      |
+| Use the copilot (it acts with their role)                                            | ✓     | ✓             | ✓      | ✓      |
+| Create, edit, import and delete records                                              | ✓     | ✓             | ✓      |        |
+| Make workspace plugins for themselves                                                | ✓     | ✓             | ✓      |        |
+| Rename and hide objects and fields, edit a field's options                           | ✓     | ✓             | ✓      |        |
+| Run plugin actions, connect agents that write                                        | ✓     | ✓             | ✓      |        |
+| Save views, layouts, queries and workspace plugins for everyone                      | ✓     | ✓             |        |        |
+| Connect data sources and change their connection, delete fields whose column is gone | ✓     | ✓             |        |        |
+| Turn plugins on and off, change their settings, create API keys                      | ✓     | ✓             |        |        |
+| Allow an agent's change that can't be undone, once or always                         | ✓     | ✓             |        |        |
+| Invite, change roles, remove people, rename the workspace                            | ✓     | ✓, not owners |        |        |
+| Delete the workspace                                                                 | ✓     |               |        |        |
 
 A viewer's API keys and connected apps get the **Read** scope at most, and an object shows them **Read-only**. Making a member a viewer takes write from their keys, apps and running agents at once.
 
