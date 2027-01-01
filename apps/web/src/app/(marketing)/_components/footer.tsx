@@ -26,6 +26,7 @@ const FOOTER_SECTIONS: FooterSection[] = [
       { href: "/#features", label: "Features" },
       { href: "/#how-it-works", label: "How it works" },
       { href: "/#faq", label: "FAQ" },
+      { href: "/docs/desktop-app", label: "Mac app" },
       { href: "/docs/agents", label: "Agents & MCP" },
       { href: "/docs/plugins", label: "Plugins" },
       { href: "/docs/api", label: "API" },

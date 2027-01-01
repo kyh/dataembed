@@ -29,6 +29,20 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     question: "Is Dataembed open source?",
   },
   {
+    answer: (
+      <>
+        No. Dataembed works in a browser too, on any computer. The Mac app is the same Dataembed in
+        windows of its own, with notifications. It&apos;s also the simplest way to connect a
+        database only your Mac can reach, such as one on localhost.{" "}
+        <Link href="/docs/desktop-app" className={LINK}>
+          About the Mac app
+        </Link>
+        .
+      </>
+    ),
+    question: "Do I need the Mac app?",
+  },
+  {
     answer:
       "Postgres, and anything that speaks it: your own server, Supabase, Neon, RDS and the like, over verified TLS. A database only one computer reaches, such as localhost or one behind a VPN, connects through that computer. No database yet? Start on a demo: real public data, such as US power plants, food recalls or rocket launches.",
     question: "Which databases can I connect?",

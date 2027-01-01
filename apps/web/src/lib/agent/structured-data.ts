@@ -9,6 +9,7 @@ import type {
   WebSite,
 } from "schema-dts";
 
+import { MAC_DOWNLOAD_PATH } from "#/lib/mac-download.ts";
 import { siteConfig } from "#/lib/site-config.ts";
 
 import { absoluteUrl } from "./markdown.ts";
@@ -71,6 +72,7 @@ const SOFTWARE_APPLICATION = {
   applicationCategory: "BusinessApplication",
   applicationSubCategory: "Business intelligence",
   description: siteSummary,
+  downloadUrl: absoluteUrl(MAC_DOWNLOAD_PATH, siteConfig.url),
   featureList: [
     "Pages, boards, buttons and automations on your own Postgres, made and changed by asking",
     "Live dashboards on your own Postgres, built by asking: filters, the change from the period before, charts, funnels, maps and tables",
