@@ -26,6 +26,8 @@ apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketin
                            handlers for oRPC, OpenAPI, MCP and crons; `agent/` is the eve
                            agent, served at `/eve/v1`
 apps/desktop/              the Mac app: an Electron shell around the deployed web app
+apps/bridge/               `pnpm bridge`: runs local sources' statements on a computer that reaches them
+apps/cli/                  the `dataembed` command: the contract's agent procedures from a shell
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, object and record schemas, layers, layouts, places, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
@@ -173,7 +175,7 @@ address, a bridge or an automation.
 ## Data sources
 
 Postgres only. In `packages/service/src/postgres`, an opened source (`handle.ts`) is a `reader`,
-a `writer`, `sql` and `applySchema`:
+a `writer`, `read` (a `READ ONLY` transaction), `sql` and `sqlPlan`:
 
 - **Connecting.** `connect.ts` resolves the host once, checks it against the SSRF blocklist
   (`ip-address.ts`) and pins it, TLS verifying the name; `pool-cache.ts` keys pools by
@@ -188,11 +190,11 @@ a `writer`, `sql` and `applySchema`:
   that table, in the same source), and values only as text parameters (`sql.ts`);
   `normalize.ts` and `type-map.ts` convert at the boundary. A record id is the key's canonical
   text (`record-id.ts`); lists page by keyset (`cursor.ts`).
-- **The rest.** `sql-console.ts` is the console: one statement `READ ONLY`, always rolled back
-  (the source's role is the real limit), or a script all or nothing, as batches of the bridge
-  protocol's statements on a `ConsoleTransaction`: a side connection of ours (`side-console.ts`,
-  which alone stops a read at its character budget) or a bridge's computer, refusing any command
-  Postgres reports past rows before the commit; `introspect.ts` reads the
+- **The rest.** `sql-console.ts` is the console: one statement, or its plan, in a `READ ONLY`
+  transaction that always rolls back (the source's role is the real limit), as batches of the
+  bridge protocol's statements on a `ConsoleTransaction`: a side connection of ours
+  (`side-console.ts`, which alone stops a read at its character budget) or a bridge's computer;
+  `introspect.ts` reads the
   catalogs; `errors.ts` and `driver-error.ts` keep every message safe. The driver is postgres.js
   as patched in `patches/postgres@3.4.9.patch` (`driver-patch.test.ts` holds each fix).
 
@@ -453,7 +455,7 @@ sessions. The copilot's session context ends with the same text;
 router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
 presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
 Skills (`skill/skills.ts`) are the step-by-step procedures one task needs (importing, deduping,
-enriching, building a plugin, a pipeline review), kept out of the guide, which only names them. One
+enriching, building a plugin), kept out of the guide, which only names them. One
 source feeds both agents: the copilot declares each as a deferred eve skill
 (`apps/web/agent/skills`), and MCP serves them under the skills extension
 (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, a `skill://` resource each) and
@@ -507,7 +509,7 @@ until its reads land. A mutation's options hold only its own (navigation, a toas
 put into the read that shows it, that read in `meta.updated`); a failure is a toast unless
 `meta.errorToast` is false. Pending record values aren't written into the cache: the grid, the
 record page and the record sheet show every pending `records.update` over their read, derived from
-TanStack Query's mutation state (`components/records/optimistic-writes.ts`), so a refused save
+TanStack Query's mutation state (`@repo/plugin-sdk/records`), so a refused save
 disappears with its mutation and a settled one gives way to its read. A refusal saying a table
 changed reads objects again; while `objects.list` says a table sync is
 under way it is read every two seconds, and everything else of the objects once it lands.
@@ -541,7 +543,7 @@ next page load; the shell changes only with a release. Paths here are in `apps/d
   link must open in a new tab (`SiteLink` does). An origin the web app embeds must be allowed
   there. No page opens a window of its own or a webview, or gets a device permission, and a download
   is the web app's own (an export, a blob it made) or nothing. A main-frame load that couldn't reach
-  the server (offline, refused, unresolved) is loaded again every 2 s until it does, unless the window
+  the server (offline, refused, unresolved) is loaded again after 2 s, then at doubling waits up to 30 s, until it does, unless the window
   navigates elsewhere first, and View → Reload (⌘R) is the way back from any other failure. The renderer is `contextIsolation` +
   `sandbox` with no node; Chromium is the engine on every Mac, so the floor (macOS 13.3) is
   electron-builder's `minimumSystemVersion` alone. The updater doesn't check it, so raising it later

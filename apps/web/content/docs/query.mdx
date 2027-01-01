@@ -1,20 +1,20 @@
 ---
 title: Query
 description: Ask your data questions — SQL that reads, counts and sums per group, charts, and exports.
-modified: 2026-12-19
+modified: 2027-01-01
 ---
 
 Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents. SQL here only reads: change rows in a table, a record or with a record action, and the schema with your own tools.
 
 ## SQL console
 
-**SQL console** in the sidebar (`/<workspace>/sql`) runs SQL against a data source you pick. Your objects are its tables, your fields their columns.
+**SQL** in the rail (`/<workspace>/sql`) runs SQL against a data source you pick. Your objects are its tables, your fields their columns.
 
 - **Run** (**⌘↵** / **Ctrl+↵**) runs what you selected, or else the statement the caret is in. **Run all** (**⇧⌘↵** / **Ctrl+Shift+↵**) runs every statement in order, stopping at the first error, with a tab for each result.
 - **Every statement** (`SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN`, `SHOW`) runs in a `READ ONLY` transaction that always rolls back. **Run all** runs each statement in turn, and stops at the first that fails.
 - **Nothing here changes data.** `INSERT`, `UPDATE`, `DELETE`, `MERGE` and anything that changes the schema (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `SELECT … INTO`…) are refused, for everyone, on every source, and so is a function that tries either. Change rows in the object's table or a record, where each change is logged and can be undone; change the schema with your own tools, then sync the source.
 - **Explain** shows the plan of the statement under the caret as a tree: each step's cost and estimated rows, a bar for its share, and the details Postgres gives (filters, index conditions, sort keys). **Explain analyze** runs it to add each step's rows and time, and marks an estimate ten times off; it works on a statement that reads. Close the plan (**×**) to see the last results again; a run, or another Explain, replaces a plan still on its way.
-- **Tabs**: each tab has its own SQL, data source, toggle and results. **+** or **⌥N** / **Alt+N** opens one (**⌘T** is the browser's), **⌥W** / **Alt+W** closes it (with **Undo**), a double-click renames it, and its handle drags it. Tabs stay in this browser, per workspace; results don't outlive a reload.
+- **Tabs**: each tab has its own SQL, data source and results. **+** or **⌥N** / **Alt+N** opens one (**⌘T** is the browser's), **⌥W** / **Alt+W** closes it (with **Undo**), a double-click renames it, and its handle drags it. Tabs stay in this browser, per workspace; results don't outlive a reload.
 - **Stop** ends a running query: the database cancels it, so it doesn't run on until the 30 s are up. Leaving the page stops it too.
 - **Format** (**⇧⌥F** / **Alt+Shift+F**) lays out the selection, or the whole text, a clause to a line with keywords in capitals. **⌘Z** / **Ctrl+Z** takes it back.
 - The editor highlights Postgres's SQL and completes your tables' and columns' names, with the schema where Postgres needs it.

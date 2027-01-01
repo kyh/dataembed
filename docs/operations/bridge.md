@@ -3,9 +3,9 @@
 How to try a local source, a database at any URL only one computer reaches, against a Vercel
 preview deployment. The URL can be anything that computer reaches: `localhost`, a private or VPN
 address, a Tailscale name, an ssh tunnel's or StrongDM's local port. Nothing is built for any one
-of them. The design is in [decisions.md](../internals/decisions.md) ("The agent runs online; a
-local source's statements run on its computer", "A bridge runs statements, not bytes", "A bridge
-is a computer, not a target" and "A local source's password is kept on its computer") and
+of them. The design is in [decisions.md](../internals/decisions.md) ("Only execution
+moves to a bridge", "A bridge runs statements, not bytes", "A bridge is a computer, and pairing it
+is the consent" and "A local source's password stays on its computer") and
 [overview.md](../internals/overview.md#data-sources).
 
 One bridge per computer serves every local source on it. Each source names its own host, port,
@@ -16,19 +16,12 @@ keep.
 
 ## 1. The preview's database first
 
-The bridge adds to the schema, and the preview's code reads it, so the schema goes first. It adds
-the `bridges` and `bridge_frames` tables, `data_sources.bridge_id` with its index and foreign key,
-the `bridge_frame_direction` and
-`bridge_frame_kind` enums, and the values `bridge_offline` and `needs_password` on
-`connection_error_kind`. The same push carries the rest of the branch: `automations`,
-`mcp_servers`, `ai_spend` and `view_links`, `agent_sessions.automation_id` and
-`automation_claim`, the `automation` agent session kind, and the viewer role, which replaces
-`members_role_check` and `invitations_role_check` with `members_roles_check` and
-`invitations_roles_check` (a changed check needs a new name). Dropping the old checks is not an
-addition, so the guarded push refuses it: that push is the owner's `--unguarded`.
+The preview's code reads the schema it was built with, so when the branch changes the schema, push
+that first. The guarded push only adds: a drop, a rename or a changed column is the owner's
+`--unguarded`, and a rename also needs its `--hints` answer, or it is created as new.
 
 ```sh
-pnpm db:push-remote --dry-run   # lists exactly that
+pnpm db:push-remote --dry-run   # lists what it would change
 pnpm db:push-remote
 ```
 
@@ -92,7 +85,7 @@ choose **Verify** if the server has a certificate for that name (the bridge chec
 source's CA).
 
 For example, a tunnel's local port (`ssh -L 6543:db:5432 host`, or `sdm connect` with its port)
-is `postgres://app@localhost:6543/crm`; a Tailscale machine is `postgres://app@db.tailnet.ts.net/crm`.
+is `postgres://app@localhost:6543/app`; a Tailscale machine is `postgres://app@db.tailnet.ts.net/app`.
 
 ## 4. What to check
 

@@ -164,10 +164,11 @@ the [glossary](./glossary.md)'s.
 - **Small by choice**: a hand-rolled spec renderer, charts as a view type, client export capped at
   50,000 rows.
 - **Packages export named entrypoints**, never `./*` to `src`: what a package offers is a choice.
-- **Lint is ultracite's presets plus landmines, every rule an error, type-aware**, so an agent's
+- **Lint is ultracite's presets plus landmines, and outtrue's strict preset for the interface,
+  every rule an error, type-aware**, so an agent's
   shortcut fails the gate rather than review. The config's exceptions, each for a reason a
   directive can't carry:
-  - No preset rule is off. The plugin SDK's three type erasures each carry their proof in one
+  - No ultracite or landmines rule is off everywhere. The plugin SDK's three type erasures each carry their proof in one
     directive. Steps that must run in order use `runInOrder`, a recursive function, or `for await`
     over `pollWhile`; never `await` in a loop.
   - `switch-exhaustiveness-check` takes a `default` as exhaustive; one that must name every case
@@ -180,5 +181,9 @@ the [glossary](./glossary.md)'s.
     types or Next; `boundaries.test.ts` holds what lint can't.
   - `no-fixed-sleep` and `no-flake-masking` allow exact counts in five test files that prove
     something does not arrive, or that real Postgres times out.
+  - outtrue covers `apps/` and `packages/`, with `logical-properties` (no right-to-left language)
+    and `index-in-sync` (no component index) off and `text-contrast` at WCAG AA. In `packages/ui`,
+    where primitives build on each other, `layout-only-classname` and `no-reach-in-selectors` are
+    off too.
   - landmines' `no-test-doubles` sees only Vitest and Jest, so `node:test`'s `t.mock.method` is
     kept to [testing.md](./testing.md)'s rules by review.
