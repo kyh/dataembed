@@ -31,8 +31,9 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
     answer: (
       <>
-        No. Everything works in a browser too, on any computer. The Mac app is the same Dataembed in
-        windows of its own, with notifications, and it connects databases only your Mac can reach.{" "}
+        No. Dataembed works in a browser too, on any computer. The Mac app is the same Dataembed in
+        windows of its own, with notifications. It&apos;s also the simplest way to connect a
+        database only your Mac can reach, such as one on localhost.{" "}
         <Link href="/docs/desktop-app" className={LINK}>
           About the Mac app
         </Link>

@@ -23,7 +23,11 @@ export const MacDownloadButton = () => {
   const { data: session, isPending } = authClient.useSession();
 
   if (isPending) {
-    return <span className={siteButtonVariants()}>{LABEL}</span>;
+    return (
+      <span aria-hidden className={siteButtonVariants()}>
+        {LABEL}
+      </span>
+    );
   }
 
   return session ? (
