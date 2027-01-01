@@ -47,7 +47,8 @@ here, are first steps. How two workspaces would work together is an open questio
 - **Your Postgres is the source of truth.** Every value is a real column in the connected
   database. Dataembed stores only config (views, layouts, plugins, settings) and an activity log,
   never a copy of your rows.
-- **Postgres only.** Connect any database reachable over the internet, with verified TLS.
+- **Postgres only.** Connect any database reachable over the internet, with verified TLS, or one
+  that only a computer of yours reaches, through the Mac app or `pnpm bridge` running there.
   Data sources are read-write by default, read-only on request. Dataembed queries and writes
   rows; it never runs DDL: the schema is yours to change with your own tools, and a sync picks it up.
 - **Demo databases** for anyone who hasn't connected one, all real public data: power plants, city
@@ -95,6 +96,8 @@ here, are first steps. How two workspaces would work together is an open questio
 
 - Hosted only, on Vercel. Sign-up is invite-only: join the waitlist and wait for approval.
   Teammates invited into a workspace get in directly.
+- In a browser, or in the [Mac app](https://www.dataembed.com/download/mac), which also connects
+  databases that only that Mac reaches.
 - A workspace is addressed by its slug (`/<workspace>`); its people are members with a role.
 
 ## Quick Start

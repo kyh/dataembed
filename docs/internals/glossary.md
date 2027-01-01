@@ -16,8 +16,8 @@ Each word here is the name in the UI, docs, code, the database and tools alike;
   **pages**, **sections** in page layouts, **actions**, a **theme**. Each piece is resolved in
   **layers**: the defaults, then **Everyone**'s changes, then the viewer's **Just me** changes.
 - **Plugins** add to that config. A **workspace plugin** is plain JSON that a person or an agent
-  writes; a **template** is one that ships with a **demo** and is written over **slots**, so it
-  installs onto anyone's tables.
+  writes. A **template** ships with a **demo**: a **workspace document** written over **slots**,
+  so it installs onto anyone's tables.
 - The **copilot** and outside **agents** reach the workspace through the same tools. What they
   know beyond the tools comes from **instructions**, **skills** and **profiles**. A write they
   make shows **Undo**; one that can't be undone waits as an **approval**.
@@ -191,12 +191,12 @@ A plugin made inside a workspace, by a person or an agent, as JSON with no serve
 _Avoid_: custom plugin, user plugin
 
 **Slot**:
-An object or field a workspace plugin names by role rather than by table, mapped onto a
+An object or field a workspace plugin or a template names by role rather than by table, mapped onto a
 workspace's own objects and fields when it is installed.
 _Avoid_: placeholder, variable, binding (for the declaration)
 
 **Template**:
-A workspace plugin that ships with a demo, written over slots, so its JSON installs onto any
+A workspace document that ships with a demo, written over slots, so its JSON installs onto any
 workspace's tables. An installed one is a copy, linked to nothing.
 _Avoid_: preset, starter, kit, set, fork
 
@@ -220,8 +220,9 @@ spec can't draw, such as an embedded page.
 _Avoid_: iframe (in prose), embed
 
 **Action**:
-A button a workspace plugin adds that makes one call, with a form for its inputs, run on a record,
-on selected records or from the command menu, by people and agents alike.
+A button a plugin adds, with a form for its inputs, run on a record, on selected records or from
+the command menu, by people and agents alike. A workspace plugin's makes one call; a bundled one
+may start a job.
 _Avoid_: command, macro, workflow, script
 
 ### AI

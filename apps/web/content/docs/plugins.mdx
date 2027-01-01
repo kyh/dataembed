@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — pages and panels as a UI spec or a sandboxed frame.
-modified: 2026-12-26
+modified: 2027-01-01
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions and skills, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -10,14 +10,14 @@ The [field types](./objects-and-fields.mdx#field-types) are built in; every othe
 
 **Core plugins**, always on:
 
-| Plugin                           | Adds                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------- |
-| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)          |
-| Record page                      | Fields, Related records and Activity on a record's page                         |
-| Home                             | Objects, Get started and Recent activity on home                                |
-| Sidebar                          | Home, Objects, Pages, SQL console and Settings in the sidebar                   |
-| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                      |
-| Demos                            | The [demo databases](./data-sources.mdx#demo-databases), each with its template |
+| Plugin                           | Adds                                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| Table, chart and documents views | The table, chart and documents [views](./objects-and-fields.mdx#views)           |
+| Record page                      | Fields, Related records and Activity on a record's page                          |
+| Home                             | Objects, Get started and Recent activity on home                                 |
+| Rail and sidebars                | Home, Objects, Pages, SQL and Settings in the rail, each but Home with a sidebar |
+| PostgreSQL                       | The form that connects a [data source](./data-sources.mdx)                       |
+| Demos                            | The [demo databases](./data-sources.mdx#demo-databases), each with its template  |
 
 The other bundled plugins are on by default; owners and admins can turn each off:
 
@@ -58,7 +58,7 @@ Agents can call `plugins_preview` with the same JSON and pass the result to `plu
 
 ## Build a plugin by asking
 
-Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a page or a section: _"a page reviewing the pipeline, each account opening its own overview"_, _"on company pages, show their open deals and the total value"_. **New page** at the foot of the sidebar's Pages starts the ask. It builds a **workspace plugin** (`plugins_create`) from the manifest schema (`plugins_manifest_schema`) and tells you where it shows. Anyone can build one; it lists under **Made in this workspace**.
+Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a page or a section: _"a page reviewing the pipeline, each account opening its own overview"_, _"on company pages, show their open deals and the total value"_. **New page** at the foot of the sidebar's Pages starts the ask. It builds a **workspace plugin** (`plugins_create`) from the manifest schema (`plugins_manifest_schema`) and tells you where it shows. Anyone but a viewer can build one; it lists under **Made in this workspace**.
 
 - **It's yours first**: only you see its sections until an owner or admin chooses **Save for everyone** (the dialog lists any frame's calls first). **Reset** puts back everyone's version, or removes it if only you have it; **Delete** (owners and admins) removes it for everyone and can't be undone.
 - **It changes by asking** (`plugins_update`), and each change can be undone.

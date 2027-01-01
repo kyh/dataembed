@@ -323,7 +323,8 @@ which ships to the browser.
 - **Lint is a clean gate.** ultracite's core, react, next and anti-slop presets plus its
   landmines preset (`@interfere/landmines`: no comments, no written return types, no test doubles,
   sleeps, retries or raised timeouts, tests beside their subject named `.test.ts` /
-  `.fixture.ts` / `.test-utils.ts`, explicit package `exports`), run type-aware. Every rule is an
+  `.fixture.ts` / `.test-utils.ts`, explicit package `exports`) and outtrue's strict preset for the
+  interface, run type-aware. Every rule is an
   error, and so is a disable directive that suppresses nothing. Fix the code rather than the config; a suppression
   says why (`// oxlint-disable-next-line rule -- reason`). The config's few exceptions are listed
   in [decisions.md](docs/internals/decisions.md). The repo's own rules live in `packages/lint`.
