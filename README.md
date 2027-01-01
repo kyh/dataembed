@@ -134,7 +134,7 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 
 ### The waitlist
 
-Sign-up on Vercel is invite-only. People join the waitlist from the landing page or `/waitlist`;
+Sign-up on Vercel is invite-only. People join the waitlist at `/waitlist`;
 the operators in `OPERATOR_EMAILS` (comma-separated) sign up, verify their address and let them in
 at `/operator`. Teammates invited into a workspace get in directly. With no operator listed, only
 invitations get in.
