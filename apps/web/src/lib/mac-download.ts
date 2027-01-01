@@ -6,6 +6,12 @@ export const LATEST_RELEASE_URL = `${siteConfig.repository}/releases/latest`;
 
 export const LATEST_RELEASE_API_URL = "https://api.github.com/repos/kyh/dataembed/releases/latest";
 
+/** Where the site, and anyone linking to the app, gets the Mac app: the latest release's DMG. */
+export const MAC_DOWNLOAD_PATH = "/download/mac";
+
+/** The Macs the DMG runs on, as `apps/desktop/electron-builder.yml` builds it. */
+export const MAC_REQUIREMENTS = "macOS 13.3 or later, on Apple silicon or Intel";
+
 /** What /download/mac reads of GitHub's latest release. */
 export const latestReleaseSchema = z.object({
   assets: z.array(

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AuthHeading } from "#/app/(auth)/_components/auth-heading.tsx";
+import { authPageHref } from "#/auth/next-path.ts";
 import { WaitlistForm } from "#/components/waitlist/waitlist-form.tsx";
 import { AtRequestTime } from "#/lib/at-request-time.tsx";
 
@@ -11,6 +12,8 @@ export const metadata: Metadata = {
   description: "Dataembed is invite-only for now. Leave your email and we'll write once you're in.",
   title: "Join the waitlist",
 };
+
+const LINK = "text-foreground hover:text-muted-foreground duration-200";
 
 const Waitlist = () => (
   <div className="flex flex-col gap-8">
@@ -21,15 +24,20 @@ const Waitlist = () => (
       </p>
     </div>
     <WaitlistForm />
-    <p className="text-muted-foreground text-sm">
-      Invited, or let in already?{" "}
-      <Link
-        href="/auth/register"
-        className="text-foreground hover:text-muted-foreground duration-200"
-      >
-        Create your account
-      </Link>
-    </p>
+    <div className="text-muted-foreground flex flex-col gap-2 text-sm">
+      <p>
+        Invited, or let in?{" "}
+        <Link href="/auth/register" className={LINK}>
+          Create your account
+        </Link>
+      </p>
+      <p>
+        Have an account?{" "}
+        <Link href={authPageHref("/auth/login", "/")} className={LINK}>
+          Sign in to download
+        </Link>
+      </p>
+    </div>
   </div>
 );
 

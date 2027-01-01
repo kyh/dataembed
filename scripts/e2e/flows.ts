@@ -402,6 +402,37 @@ export const FLOWS = {
     surface: "web",
     summary: "Sign in by emailed code: a wrong one is refused in the page, the right one signs in",
   },
+  "mac-download": {
+    files: [
+      "apps/web/src/app/(marketing)/_components/mac-download-button.tsx",
+      "apps/web/src/app/(marketing)/_components/hero.tsx",
+      "apps/web/src/app/(marketing)/_components/get-started.tsx",
+      "apps/web/src/app/(auth)/waitlist/page.tsx",
+    ],
+    route: "/",
+    run: async ({ baseUrl, page }) => {
+      const button = page.getByRole("link", { name: "Download for Mac" }).first();
+
+      await openHydrated(page, baseUrl);
+      await button.waitFor({ timeout: SEEN_WITHIN_MS });
+      const signedIn = await button.getAttribute("href");
+
+      if (signedIn !== "/download/mac") {
+        throw new Error(`signed in, the button goes to ${signedIn}, not the download`);
+      }
+
+      await page.context().clearCookies();
+      await openHydrated(page, baseUrl);
+      await button.click();
+      await page.waitForURL(`${baseUrl}/waitlist`);
+
+      return [await see(page, "Dataembed is invite-only for now.")];
+    },
+    signsInItself: false,
+    surface: "web",
+    summary:
+      "The site's Download for Mac: the app signed in, the waitlist signed out (invite-only: the server needs OPERATOR_EMAILS set)",
+  },
   "sql-query": {
     files: [`${APP}/sql/page.tsx`, "packages/service/src/sql/sql-router.ts"],
     route: "/<slug>/sql",

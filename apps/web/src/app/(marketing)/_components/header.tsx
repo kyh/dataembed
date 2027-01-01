@@ -42,7 +42,7 @@ export const Header = () => (
             </Link>
           ))}
         </nav>
-        <SessionCta size="xs" className="hidden lg:inline-flex" {...APP_CTA} />
+        <SessionCta size="xs" variant="card" className="hidden lg:inline-flex" {...APP_CTA} />
         <SiteMenu cta={APP_CTA} links={HEADER_LINKS} />
       </div>
     </Wrapper>

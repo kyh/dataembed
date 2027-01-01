@@ -1,51 +1,15 @@
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
-import Link from "next/link";
-
 import { PaintShader } from "#/components/site/paint-shader.tsx";
 import { siteButtonVariants } from "#/components/site/site-button.ts";
 import { Text } from "#/components/site/text.tsx";
-import { AtRequestTime } from "#/lib/at-request-time.tsx";
 import { siteConfig } from "#/lib/site-config.ts";
 
 import dashboard from "../_assets/dashboard.webp";
 import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
+import { MacDownloadButton } from "./mac-download-button.tsx";
+import { MacDownloadNote } from "./mac-download-note.tsx";
 import { ScrollWindow } from "./scroll-window.tsx";
-import { SessionCta } from "./session-cta.tsx";
-import { WaitlistCta } from "./waitlist-cta.tsx";
 import { Wrapper } from "./wrapper.tsx";
-
-const INLINE_LINK = "text-foreground hover:text-muted-foreground underline duration-200";
-
-const HeroCta = () =>
-  SIGN_UP_GATE.kind === "invite-only" ? (
-    <div className="mt-8 flex max-w-md flex-col gap-3">
-      <WaitlistCta />
-      <Text variant="textSM" tone="muted" className="text-pretty">
-        Leave your email to join the waitlist. Invited, or let in?{" "}
-        <Link href="/auth/register" className={INLINE_LINK}>
-          Create your account
-        </Link>
-        {" · "}
-        <a href={siteConfig.repository} className={INLINE_LINK}>
-          Read the source
-        </a>
-      </Text>
-    </div>
-  ) : (
-    <div className="mt-8 flex flex-wrap items-center gap-2">
-      <SessionCta
-        signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
-        signedOut={{ href: "/auth/register", label: "Get started" }}
-      />
-      <a href={siteConfig.repository} className={siteButtonVariants({ variant: "muted" })}>
-        View on GitHub
-      </a>
-    </div>
-  );
-
-const CTA_SHELL = <div className="mt-8 min-h-22 touch:min-h-24" />;
 
 export const Hero = () => (
   <section>
@@ -60,7 +24,15 @@ export const Hero = () => (
               Connect your data and generate an app that fits the way you work.
             </Text>
           </div>
-          <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
+          <div className="mt-8 flex flex-col items-start gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <MacDownloadButton />
+              <a href={siteConfig.repository} className={siteButtonVariants({ variant: "muted" })}>
+                View on GitHub
+              </a>
+            </div>
+            <MacDownloadNote />
+          </div>
         </div>
         <ScrollWindow className="bg-muted relative col-span-12 h-96 overflow-hidden rounded-xl lg:col-span-7 lg:h-full">
           <PaintShader seed={1} className="absolute inset-0 size-full" />
