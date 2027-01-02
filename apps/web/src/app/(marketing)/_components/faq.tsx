@@ -13,7 +13,7 @@ const LINK = "text-foreground underline hover:text-muted-foreground duration-200
 const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
     answer:
-      "Software shaped to how you work, that you can reshape while you use it. Dataembed gives you well-made pieces (views, boards, charts, pages, buttons, automations) and you put them together by hand or by asking. What you make is settings on top of your database, not code you have to run and look after.",
+      "Software shaped to how you work, that you can reshape while you use it. Dataembed gives you well-made pieces (maps, timelines, boards, charts, pages, buttons, automations) and you put them together by hand or by asking. What you make is settings on top of your database, not code you have to run and look after.",
     question: "What is tailored software?",
   },
   {
@@ -46,6 +46,11 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer:
       "Postgres, and anything that speaks it: your own server, Supabase, Neon, RDS and the like, over verified TLS. A database only one computer reaches, such as localhost or one behind a VPN, connects through that computer. No database yet? Start on a demo: real public data, such as US power plants, food recalls or rocket launches.",
     question: "Which databases can I connect?",
+  },
+  {
+    answer:
+      "Yes. That's one of the views: pick the SQL editor and you get a sidebar with your tables, tabs for the pages you open and a console for reading with SQL. Pick another view and it all steps aside.",
+    question: "Can I just browse my tables and write SQL?",
   },
   {
     answer:

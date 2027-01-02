@@ -25,11 +25,11 @@ interface App {
 
 const APPS: App[] = [
   {
-    alt: "A light green app for a tree crew: a map with one fallen branch marked, its street and cross streets in large type, a big Cleared button beside Skip, and the next trees below",
+    alt: "A light green app for a tree crew: a map with one fallen branch marked, its street and cross streets in large type, a big Cleared button beside Skip, the next trees below and a chat bar at the bottom",
     className: "lg:col-span-5",
     description:
       "One tree at a time: where it is, a button for when it's cleared, and what's next.",
-    panelClassName: "aspect-square h-auto sm:aspect-auto sm:h-128 lg:h-0 lg:grow",
+    panelClassName: "lg:grow",
     shot: crew,
     shotClassName: "sm:max-w-md lg:max-w-none",
     sizes: "(min-width: 64rem) 40vw, 100vw",
@@ -68,17 +68,13 @@ export const Tailored = () => (
       <Grid tag="ul" className="mt-12 gap-y-12">
         {APPS.map((app, index) => (
           <li key={app.title} className={cn("col-span-12 flex flex-col", app.className)}>
-            <ShaderPanel
-              seed={index + 18}
-              bleed="bottom"
-              className={cn("items-start", app.panelClassName)}
-            >
+            <ShaderPanel seed={index + 18} className={app.panelClassName}>
               <AppShot
                 src={app.shot}
                 alt={app.alt}
                 sizes={app.sizes}
                 className={cn(
-                  "relative h-auto w-full rounded-b-none",
+                  "relative h-auto w-full",
                   app.phone && "max-sm:hidden",
                   app.shotClassName,
                 )}
@@ -88,10 +84,7 @@ export const Tailored = () => (
                   src={app.phone.shot}
                   alt={app.phone.alt}
                   sizes="100vw"
-                  className={cn(
-                    "relative h-auto w-full rounded-b-none sm:hidden",
-                    app.shotClassName,
-                  )}
+                  className={cn("relative h-auto w-full sm:hidden", app.shotClassName)}
                 />
               )}
             </ShaderPanel>

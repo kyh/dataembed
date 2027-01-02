@@ -9,8 +9,8 @@ import { SiteMenu } from "./site-menu.tsx";
 import { Wrapper } from "./wrapper.tsx";
 
 const HEADER_LINKS = [
-  { href: "/#examples", title: "Examples" },
   { href: "/#features", title: "Features" },
+  { href: "/#examples", title: "Examples" },
   { href: "/#how-it-works", title: "How it works" },
   { href: "/#agents", title: "Agents" },
   { href: "/#faq", title: "FAQ" },

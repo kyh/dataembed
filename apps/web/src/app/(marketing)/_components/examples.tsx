@@ -25,23 +25,23 @@ interface Example {
 
 const EXAMPLES: Example[] = [
   {
-    alt: "The Power projects demo: power plants on a board in Planned, Permits pending and Approved columns, each card with its technology, capacity, online date and developer",
+    alt: "The Power projects demo: power plants on a board in columns by stage, each card with its technology, capacity and online date",
     description:
       "Large US power plants on a board by stage, with a page on what's being built and how late it runs.",
     shot: powerProjects,
     title: "Power projects",
   },
   {
-    alt: "The City requests demo: a page with requests, how many are closed and the days it takes, a dot for each on a map of New York colored by borough, and requests by week",
+    alt: "The City requests demo: 550 requests on a map, a dot for each in the shape of New York, colored by status",
     description:
       "Problems New Yorkers reported, as a map, a queue to work through and a crew's own list.",
     shot: cityRequests,
     title: "City requests",
   },
   {
-    alt: "The Food recalls demo: a page with recalls and products recalled this year, a chart of recalls by month and tiles of what went wrong",
+    alt: "The Food recalls demo: a timeline of a year of recalls, a dot for each, stacked by week and colored by what went wrong",
     description:
-      "The last year's US food recalls: what went wrong, how serious it is, what's ongoing.",
+      "The last year's US food recalls on a timeline: what went wrong, how serious it is, what's ongoing.",
     shot: foodRecalls,
     title: "Food recalls",
   },
@@ -58,8 +58,9 @@ const EXAMPLES: Example[] = [
     title: "Space launches",
   },
   {
-    alt: "The World economy demo: a page with people, life expectancy and unemployment, and a world map shaded by life expectancy",
-    description: "Income, prices and life expectancy on a map, with a page for every country.",
+    alt: "The World economy demo: 217 countries on a world map, a dot for each, sized by population and colored by region",
+    description:
+      "Every country on a map, sized by its people or its economy, with a page for each.",
     shot: worldEconomy,
     title: "World economy",
   },
@@ -76,8 +77,8 @@ export const Examples = () => (
         <div className="col-span-12 lg:col-span-4 lg:col-start-9">
           <Text tone="muted" className="text-pretty">
             Six demos on real public data, all made from the same views, charts and pages you get.
-            Open one in your workspace, edit its records, and ask the copilot to change anything
-            about it.
+            Open one in your workspace, switch between its views, and ask the copilot to change
+            anything about it.
           </Text>
           <Link
             href="/docs/data-sources#demo-databases"
@@ -90,16 +91,12 @@ export const Examples = () => (
       <Grid tag="ul" className="mt-12 gap-y-12">
         {EXAMPLES.map((example, index) => (
           <li key={example.title} className="col-span-12 md:col-span-6 lg:col-span-4">
-            <ShaderPanel
-              seed={index + 14}
-              bleed="corner"
-              className="h-72 items-start justify-start"
-            >
+            <ShaderPanel seed={index + 14}>
               <AppShot
                 src={example.shot}
                 alt={example.alt}
-                sizes="(min-width: 64rem) 46vw, (min-width: 48rem) 65vw, 130vw"
-                className="relative h-auto w-[130%] max-w-none rounded-r-none rounded-b-none lg:w-[140%]"
+                sizes="(min-width: 64rem) 33vw, (min-width: 48rem) 50vw, 100vw"
+                className="relative h-auto w-full"
               />
             </ShaderPanel>
             <Text tag="h3" tone="foreground" className="mt-6">

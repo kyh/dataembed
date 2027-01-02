@@ -13,17 +13,18 @@ const STEPS = [
     title: "Connect",
   },
   {
-    detail: "Describe a page, a board or a dashboard and the copilot builds it from your tables.",
+    detail: "A map, a timeline, a board, a table, a SQL editor: whichever fit your data.",
+    title: "Pick a view",
+  },
+  {
+    detail:
+      "Tell the chat bar what to find, change or build. Or right-click any part and change just that.",
     title: "Ask",
   },
   {
     detail:
-      "Change any part by hand or by asking. It's yours until an admin saves it for everyone.",
-    title: "Shape",
-  },
-  {
-    detail: "Edit your records with Undo, or connect your own AI agent to do it.",
-    title: "Work",
+      "How you shape it is yours alone until an admin saves it for everyone. Your own AI agent can work in it too.",
+    title: "Make it yours",
   },
 ];
 
@@ -68,12 +69,12 @@ export const HowItWorks = () => (
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-3">
           <Text tag="h2" variant="displaySM" className="text-balance">
-            <TwoTone lead="How it works." rest="Connect, ask, shape, work." />
+            <TwoTone lead="How it works." rest="Connect, pick a view, ask." />
           </Text>
           <Text variant="textSM" tone="muted" className="mt-6 text-pretty">
-            Connect your Postgres and every table is browsable at once, or try it on a demo
-            database. Dataembed keeps your pages, views and an activity log, never a copy of your
-            rows, and never changes your schema.
+            Connect your Postgres, or try it on a demo database, and every table is ready to open in
+            a view. Dataembed keeps your pages, views and an activity log, never a copy of your
+            records, and never changes your schema.
           </Text>
         </div>
         <div className="col-span-12 lg:col-span-9">

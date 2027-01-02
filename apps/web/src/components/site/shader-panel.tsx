@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { PaintShader } from "./paint-shader.tsx";
 
 const BLEEDS = {
-  bottom: "p-6 pb-0 sm:px-8 sm:pt-8",
   corner: "pt-6 pl-6",
   none: "p-6",
 } as const;
@@ -18,7 +17,7 @@ export const ShaderPanel = ({
   corners = "default",
 }: {
   seed: number;
-  /** Which edges what's inside runs off: none, the bottom, or the bottom and the right. */
+  /** Which edges what's inside runs off: none, or the bottom and the right. */
   bleed?: keyof typeof BLEEDS;
   className?: string;
   children: ReactNode;
