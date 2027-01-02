@@ -294,6 +294,112 @@
         "object": {
           "$object": "request"
         },
+        "type": "queue",
+        "options": {
+          "decideBy": {
+            "$field": "request.status"
+          }
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "request.street"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.borough"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.cross_street_1"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.cross_street_2"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.category"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.opened_at"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.agency"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.channel"
+              }
+            },
+            {
+              "field": {
+                "$field": "request.closed_at"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "request.days_to_close"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "request.resolution"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "request.latitude"
+              },
+              "hidden": true
+            },
+            {
+              "field": {
+                "$field": "request.longitude"
+              },
+              "hidden": true
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "request.status"
+                },
+                "operator": "ne",
+                "value": "closed"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "request.opened_at"
+              },
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      {
+        "name": "By status",
+        "object": {
+          "$object": "request"
+        },
         "type": "kanban/board",
         "options": {
           "groupBy": {

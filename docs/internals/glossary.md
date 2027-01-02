@@ -127,8 +127,8 @@ A saved way to look at one object's records: its view type, columns, filter, sor
 _Avoid_: report, saved search, tab (for the view)
 
 **View type**:
-How a view draws its records: a table, a map, a timeline, a board, a calendar,
-documents or a chart.
+How a view draws its records: a table, a map, a timeline, a queue, a board, a
+calendar, documents or a chart.
 _Avoid_: layout, mode, display
 
 **View link**:

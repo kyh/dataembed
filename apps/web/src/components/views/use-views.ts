@@ -29,6 +29,8 @@ export type ViewChoice = {
   id: string;
   /** Of a view: what it is set to, such as the field its columns are. */
   options?: JsonObject;
+  /** Made by someone, not only on offer. */
+  saved: boolean;
   /** What its preview draws: see ViewPreview. A view's is its type. */
   sketch: string;
   title: string;
@@ -90,6 +92,7 @@ export const useViews = (objectSlug: string | null) => {
           icon,
           id,
           options: config.options[type],
+          saved: true,
           sketch: type,
           title: name,
         };
@@ -106,6 +109,7 @@ export const useViews = (objectSlug: string | null) => {
         },
         making: create.isPending && create.variables.type === type,
         options: offered.options,
+        saved: false,
         sketch: type,
         title,
       };
@@ -145,6 +149,7 @@ export const useViews = (objectSlug: string | null) => {
             href: pageHref(workspace, plugin.id, page.id),
             icon: page.icon,
             id: `${plugin.id}/${page.id}`,
+            saved: true,
             sketch: "page",
             title: page.title,
           }))
@@ -156,6 +161,7 @@ export const useViews = (objectSlug: string | null) => {
     href: sqlHref(workspace),
     icon: "square-terminal",
     id: "sql",
+    saved: true,
     sketch: "sql",
     title: "SQL editor",
   };
