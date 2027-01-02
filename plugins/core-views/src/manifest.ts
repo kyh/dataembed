@@ -43,6 +43,35 @@ export const chartOptions = z.object({
 
 export type ChartOptions = z.output<typeof chartOptions>;
 
+/** What colors a dot: a select's options have colors. */
+export const DOT_COLOR_TYPES = ["select"];
+
+export const DOT_SIZE_TYPES = ["number", "currency"];
+
+export const DOT_DATE_TYPES = ["date", "timestamp"];
+
+const colorBy = fieldRef({ types: DOT_COLOR_TYPES })
+  .optional()
+  .describe("The select whose option colors each dot; the first select when left out");
+
+export const mapOptions = z.object({
+  colorBy,
+  latitude: fieldRef({ names: ["latitude", "lat"], types: ["number"] }).describe(
+    "Degrees north, -90 to 90",
+  ),
+  longitude: fieldRef({ names: ["longitude", "lng", "lon", "long"], types: ["number"] }).describe(
+    "Degrees east, -180 to 180",
+  ),
+  sizeBy: fieldRef({ types: DOT_SIZE_TYPES })
+    .optional()
+    .describe("The number that sets how large a dot is; one size when left out"),
+});
+
+export const timelineOptions = z.object({
+  colorBy,
+  dateField: fieldRef({ types: DOT_DATE_TYPES }).describe("The date that places each record"),
+});
+
 export const documentsOptions = z.object({});
 
 export const manifest = definePluginManifest({
@@ -56,6 +85,23 @@ export const manifest = definePluginManifest({
         id: "table",
         options: z.object({}),
         title: "Table",
+      },
+      {
+        description: "Each record as a dot where it is, colored by a select and sized by a number.",
+        icon: "map-pin",
+        id: "map",
+        options: mapOptions,
+        title: "Map",
+        when: { fieldTypes: ["number"] },
+      },
+      {
+        description:
+          "Each record as a dot on its date, stacked by day up to decade, colored by a select.",
+        icon: "calendar-clock",
+        id: "timeline",
+        options: timelineOptions,
+        title: "Timeline",
+        when: { fieldTypes: DOT_DATE_TYPES },
       },
       {
         description:
@@ -76,9 +122,9 @@ export const manifest = definePluginManifest({
     ],
   },
   description:
-    "Show an object's records as a table you can sort, filter and edit in place, as a chart, or as JSON documents.",
+    "Show an object's records as a table you can sort, filter and edit in place, on a map or a timeline, as a chart, or as JSON documents.",
   icon: "table",
   id: "core-views",
-  name: "Table, chart and documents views",
+  name: "Core views",
   tier: "core",
 });

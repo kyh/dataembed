@@ -248,6 +248,27 @@
     ],
     "views": [
       {
+        "name": "World map",
+        "object": {
+          "$object": "country"
+        },
+        "type": "map",
+        "options": {
+          "latitude": {
+            "$field": "country.latitude"
+          },
+          "longitude": {
+            "$field": "country.longitude"
+          },
+          "colorBy": {
+            "$field": "country.region"
+          },
+          "sizeBy": {
+            "$field": "country.population"
+          }
+        }
+      },
+      {
         "name": "Largest economies",
         "object": {
           "$object": "country"

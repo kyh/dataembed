@@ -75,7 +75,7 @@ export const PageHeader = ({
       <h1 className="truncate font-medium">{title}</h1>
     </div>
     {hasContent(children) ? (
-      <div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] max-md:order-last max-md:basis-full max-md:pb-2">
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] max-md:order-last max-md:-mt-1 max-md:basis-full max-md:pt-1 max-md:pb-2 md:-mx-1 md:p-1">
         {children}
       </div>
     ) : null}

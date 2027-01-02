@@ -310,6 +310,40 @@ export const FLOWS = {
     surface: "web",
     summary: "Pick a view from Home, switch to the SQL editor from the chat bar, and come back",
   },
+  "map-open-record": {
+    files: [
+      "plugins/core-views/src/map-view.tsx",
+      "plugins/core-views/src/dots-frame.tsx",
+      "packages/ui/src/components/charts/dot-field.tsx",
+      "packages/ui/src/components/charts/dot-map.tsx",
+    ],
+    route: "/<slug>/objects/projects",
+    run: async ({ baseUrl, page, person, slug, stamp, tidy }) => {
+      const { view } = await api(person).views.create({
+        name: `E2E ${stamp}`,
+        object: "projects",
+        options: { colorBy: "technology", latitude: "latitude", longitude: "longitude" },
+        type: "map",
+        workspace: slug,
+      });
+
+      tidy(async () => {
+        await api(person).views.delete({ object: "projects", view: view.id, workspace: slug });
+      });
+      await openHydrated(page, `${baseUrl}/${slug}/objects/projects?view=${view.id}`);
+      await page.getByRole("button", { name: /^Offshore wind/u }).click();
+      const map = page.getByRole("listbox", { name: "Projects on a map" });
+      await map.press("End");
+      await page.getByText("Technology", { exact: true }).waitFor({ timeout: SEEN_WITHIN_MS });
+      await map.press("Enter");
+      await page.waitForURL(/\/objects\/projects\/[^?]+/u, { timeout: SEEN_WITHIN_MS });
+
+      return ["Offshore wind"];
+    },
+    signsInItself: false,
+    surface: "web",
+    summary: "Pick a color out on a map, step to a dot with the keyboard and open its record",
+  },
   "record-add": {
     files: [
       "apps/web/src/components/records/record-grid.tsx",

@@ -272,6 +272,24 @@
     ],
     "views": [
       {
+        "name": "Request map",
+        "object": {
+          "$object": "request"
+        },
+        "type": "map",
+        "options": {
+          "latitude": {
+            "$field": "request.latitude"
+          },
+          "longitude": {
+            "$field": "request.longitude"
+          },
+          "colorBy": {
+            "$field": "request.status"
+          }
+        }
+      },
+      {
         "name": "Queue",
         "object": {
           "$object": "request"

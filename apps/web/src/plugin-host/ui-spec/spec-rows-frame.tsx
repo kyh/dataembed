@@ -6,11 +6,11 @@ import { numberAt, optionAt, textAt } from "@repo/contract/plugin/spec-rows";
 import type { SeriesRef } from "@repo/contract/plugin/ui-spec-refs";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { OPTION_FILLS } from "@repo/ui/lib/option-fills";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
-import { OPTION_FILLS } from "#/components/charts/option-fills.ts";
 
 import { useBoundRows } from "./use-bound-rows.ts";
 

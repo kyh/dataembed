@@ -12,23 +12,28 @@ export const fieldIdSchema = fieldRefSchema.describe("Field id");
 export const FIELD_REF_KEY = "x-dataembed-field";
 
 export interface FieldRefSpec {
+  /** Slugs: a view made without asking starts on a field so named, and isn't offered without one. */
+  names?: readonly string[];
   /** Empty: any type. */
   types: readonly string[];
 }
 
 /** A single reference is never `.default()`ed; `z.array(fieldRef(…))` may `.default([])`. */
-export const fieldRef = ({ types = [] }: Partial<FieldRefSpec> = {}) =>
+export const fieldRef = ({ names, types = [] }: Partial<FieldRefSpec> = {}) =>
   z
     .string()
     .min(1)
     .max(200)
-    .meta({ [FIELD_REF_KEY]: { types: [...types] } });
+    .meta({ [FIELD_REF_KEY]: { ...(names && { names: [...names] }), types: [...types] } });
 
 export interface FieldRefOption extends FieldRefSpec {
   many: boolean;
 }
 
-const refSpecSchema = z.object({ types: z.array(z.string()) });
+const refSpecSchema = z.object({
+  names: z.array(z.string()).optional(),
+  types: z.array(z.string()),
+});
 
 const refSpecOf = (schema: z.core.$ZodType) => {
   const parsed = refSpecSchema.safeParse(z.globalRegistry.get(schema)?.[FIELD_REF_KEY]);
@@ -43,12 +48,12 @@ export const fieldRefOptions = (options: z.ZodObject<Record<string, z.ZodType>>)
       const single = refSpecOf(schema);
 
       if (single) {
-        return [[key, { many: false, types: single.types }]] satisfies [string, FieldRefOption][];
+        return [[key, { ...single, many: false }]] satisfies [string, FieldRefOption][];
       }
 
       const element = schema instanceof z.ZodArray ? refSpecOf(schema.element) : null;
 
-      return (element ? [[key, { many: true, types: element.types }]] : []) satisfies [
+      return (element ? [[key, { ...element, many: true }]] : []) satisfies [
         string,
         FieldRefOption,
       ][];
@@ -59,15 +64,15 @@ const plainRefPropertySchema = z.union([
   z.object({ [FIELD_REF_KEY]: refSpecSchema }).transform(
     (property) =>
       ({
+        ...property[FIELD_REF_KEY],
         many: false,
-        types: property[FIELD_REF_KEY].types,
       }) satisfies FieldRefOption,
   ),
   z.object({ items: z.object({ [FIELD_REF_KEY]: refSpecSchema }) }).transform(
     (property) =>
       ({
+        ...property.items[FIELD_REF_KEY],
         many: true,
-        types: property.items[FIELD_REF_KEY].types,
       }) satisfies FieldRefOption,
   ),
 ]);

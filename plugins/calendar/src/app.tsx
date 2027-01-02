@@ -2,6 +2,7 @@
 
 import type { DataRecord } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
+import { dayOf } from "@repo/contract/value/value-day";
 import { valueText } from "@repo/contract/value/value-text";
 import { definePluginApp, LoadMore, RecordLink, ViewRecords } from "@repo/plugin-sdk/app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
@@ -13,7 +14,7 @@ import { useState } from "react";
 
 import type { calendarOptions } from "./manifest.ts";
 import { manifest } from "./manifest.ts";
-import { dayOf, monthOf } from "./month.ts";
+import { monthOf } from "./month.ts";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

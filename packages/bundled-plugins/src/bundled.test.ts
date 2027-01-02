@@ -33,6 +33,8 @@ describe("bundled plugins", () => {
   test("full ids are API: each one is pinned, so a removed or renamed id fails here", () => {
     assert.deepEqual(fullIds("viewTypes"), [
       "table",
+      "map",
+      "timeline",
       "chart",
       "documents",
       "kanban/board",

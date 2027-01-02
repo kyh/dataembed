@@ -21,8 +21,10 @@ const startingOptions = (
 
   for (const [key, ref] of spec.fieldRefs) {
     if (declaration.options.shape[key]?.safeParse(undefined).success !== true) {
-      const wanted = ref.types.find((type) => fields.some((field) => field.type === type));
-      const field = ref.types.length === 0 ? fields[0] : fields.find(({ type }) => type === wanted);
+      const { names } = ref;
+      const named = names ? fields.filter(({ slug }) => names.includes(slug)) : fields;
+      const wanted = ref.types.find((type) => named.some((field) => field.type === type));
+      const field = ref.types.length === 0 ? named[0] : named.find(({ type }) => type === wanted);
 
       if (!field) {
         return null;
@@ -37,8 +39,8 @@ const startingOptions = (
 
 /**
  * The views an object can be seen in: its saved ones, then, for who may make one, each type that
- * fits its fields and has none, each required field the first of the first type it takes that the
- * object has, free text, its ids and names aside. What doesn't fit, or is from a plugin that's off, isn't offered.
+ * fits its fields and has none, each required field the first of the first type it takes (and, where
+ * it names any, so named) that the object has, free text, its ids and names aside. What doesn't fit, or is from a plugin that's off, isn't offered.
  */
 export const offeredViews = ({
   fields,

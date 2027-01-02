@@ -264,6 +264,21 @@
     ],
     "views": [
       {
+        "name": "Recall timeline",
+        "object": {
+          "$object": "recall"
+        },
+        "type": "timeline",
+        "options": {
+          "dateField": {
+            "$field": "recall.reported_on"
+          },
+          "colorBy": {
+            "$field": "recall.hazard"
+          }
+        }
+      },
+      {
         "name": "Case board",
         "object": {
           "$object": "recall"

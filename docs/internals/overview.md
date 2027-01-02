@@ -251,7 +251,7 @@ where an agent starts). Nothing here changes a data source's schema.
 
 `records.list` and `records.aggregate` resolve the same selection. An explicit filter replaces
 the saved filter. A plugin can pass `dateRange` to restrict the days without changing the
-original join. Table, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
+original join. Table, Map, Timeline, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
 Kanban owns cross-column moves and rollback. App bindings use the SDK’s `ViewRecords` for the table's paging and pending edits,
 and `RecordLink` to open a row where the source has a key. Calendar uses the same time zone for
 the month restriction in Postgres and day placement in the browser.
@@ -322,7 +322,9 @@ IDs and display order, so review those expectations when adding a new first-part
 Table, Chart and Documents use the same view SDK as Calendar. Table supplies the layout and
 controls. `RecordGrid` binds the editable grid to the current view, including writes, menus,
 selection and Undo. `Original` renders the registered table when another view needs a fallback.
-`ViewRecords` supplies paged reads and `AggregateChart` renders aggregates. The closed set of field
+`ViewRecords` supplies paged reads and `AggregateChart` renders aggregates. Map and Timeline draw a
+record per dot, so they page `records.list` up to 1,000 themselves (`use-view-dots.ts`); a
+`fieldRef`'s `names` keeps a map from being offered for an object with numbers but no places. The closed set of field
 types lives in `packages/field-types` and the host reads its bindings directly.
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns

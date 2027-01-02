@@ -6,6 +6,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { Icon } from "@repo/ui/components/icon";
 import { PreviewBar, PreviewText, PreviewWindow } from "@repo/ui/components/preview-window";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { formatFieldValue } from "#/components/fields/format-field-value.ts";
@@ -25,6 +26,23 @@ const CARDS_DRAWN = 5;
 const RECORDS_READ = 50;
 const DOCUMENTS = [0, 1, 2, 3];
 const DAYS = Array.from({ length: 35 }, (_, day) => day);
+
+const PLACES = [
+  { r: 2.4, x: 50, y: 32 },
+  { r: 1.6, x: 60, y: 50 },
+  { r: 2, x: 72, y: 34 },
+  { r: 3.4, x: 82, y: 58 },
+  { r: 1.6, x: 90, y: 30 },
+  { r: 2.2, x: 96, y: 46 },
+  { r: 1.8, x: 106, y: 64 },
+  { r: 4.4, x: 112, y: 38 },
+  { r: 2, x: 126, y: 54 },
+  { r: 2.8, x: 134, y: 30 },
+  { r: 1.6, x: 146, y: 44 },
+  { r: 2.2, x: 154, y: 28 },
+];
+
+const STACKS = [2, 3, 5, 4, 6, 3, 5, 7, 9, 6, 8, 5, 4, 6, 3, 2];
 
 const ALIKE_AFTER = 20;
 
@@ -141,6 +159,45 @@ const Chart = ({ labels }: PreviewData) => (
   </>
 );
 
+const PlaceMap = ({ labels }: PreviewData) => (
+  <>
+    <svg
+      viewBox="24 6 152 84"
+      aria-hidden="true"
+      className="h-72 w-full shrink-0 border-b border-foreground/6 p-5"
+    >
+      <path
+        d="M36 22 62 16 88 20 118 14 152 18 168 30 160 48 148 62 126 78 104 74 84 82 62 70 44 62 32 42Z"
+        strokeLinejoin="round"
+        strokeWidth="6"
+        className="fill-foreground stroke-foreground opacity-6"
+      />
+      {PLACES.map(({ r, x, y }) => (
+        <circle key={x} cx={x} cy={y} r={r} className="fill-foreground/20" />
+      ))}
+    </svg>
+    <PreviewRows first={labels} />
+  </>
+);
+
+const Timeline = ({ labels }: PreviewData) => (
+  <>
+    <div className="flex h-56 shrink-0 items-end justify-between border-b border-foreground/6 px-5 pb-5">
+      {STACKS.map((dots, column) => (
+        <span key={`${String(column)}-${String(dots)}`} className="flex flex-col-reverse gap-1.5">
+          {Array.from({ length: dots }, (_, dot) => (
+            <span
+              key={dot}
+              className={cn("size-3.5 rounded-full bg-foreground/8", dot < 2 && "bg-foreground/20")}
+            />
+          ))}
+        </span>
+      ))}
+    </div>
+    <PreviewRows first={labels} />
+  </>
+);
+
 const Calendar = () => (
   <div className="grid grid-cols-7">
     {DAYS.map((day) => (
@@ -215,12 +272,20 @@ const drawingOf = (sketch: string, data: PreviewData) => {
       return <Board {...data} />;
     }
 
+    case "map": {
+      return <PlaceMap {...data} />;
+    }
+
     case "sql": {
       return <Sql {...data} />;
     }
 
     case "table": {
       return <Table {...data} />;
+    }
+
+    case "timeline": {
+      return <Timeline {...data} />;
     }
 
     default: {
