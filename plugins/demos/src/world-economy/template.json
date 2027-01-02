@@ -578,89 +578,6 @@
                       ]
                     }
                   },
-                  "map": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "country"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "country.region"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "region"
-                            }
-                          },
-                          {
-                            "field": {
-                              "$field": "country.life_expectancy"
-                            },
-                            "operator": "isNotEmpty"
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "country.id"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "avg",
-                          "field": {
-                            "$field": "country.life_expectancy"
-                          }
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      },
-                      "limit": 300
-                    }
-                  },
-                  "richest": {
-                    "procedure": "records.list",
-                    "input": {
-                      "object": {
-                        "$object": "country"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "country.region"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "region"
-                            }
-                          },
-                          {
-                            "field": {
-                              "$field": "country.gdp_per_person"
-                            },
-                            "operator": "isNotEmpty"
-                          }
-                        ]
-                      },
-                      "sorts": [
-                        {
-                          "field": {
-                            "$field": "country.gdp_per_person"
-                          },
-                          "direction": "desc"
-                        }
-                      ],
-                      "limit": 16
-                    }
-                  },
                   "dots": {
                     "procedure": "records.list",
                     "input": {
@@ -695,129 +612,6 @@
                         }
                       ],
                       "limit": 120
-                    }
-                  },
-                  "sizes": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "country"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "country.region"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "region"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "country.region"
-                          }
-                        },
-                        {
-                          "field": {
-                            "$field": "country.name"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "sum",
-                          "field": {
-                            "$field": "country.gdp_billions"
-                          }
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      },
-                      "limit": 300
-                    }
-                  },
-                  "inflation": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "year"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "year.country"
-                            },
-                            "operator": "inArray",
-                            "value": ["CAN", "FRA", "DEU", "ITA", "JPN", "GBR", "USA"]
-                          },
-                          {
-                            "field": {
-                              "$field": "year.year"
-                            },
-                            "operator": "gte",
-                            "value": "2000-01-01"
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "year.country"
-                          }
-                        },
-                        {
-                          "field": {
-                            "$field": "year.year"
-                          },
-                          "bucket": "year"
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "avg",
-                          "field": {
-                            "$field": "year.inflation"
-                          }
-                        }
-                      ],
-                      "limit": 500
-                    }
-                  },
-                  "lives": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "year"
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "year.country"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "min",
-                          "field": {
-                            "$field": "year.life_expectancy"
-                          }
-                        },
-                        {
-                          "fn": "max",
-                          "field": {
-                            "$field": "year.life_expectancy"
-                          }
-                        }
-                      ]
                     }
                   },
                   "largest": {
@@ -858,61 +652,18 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
-                    {
-                      "type": "stack",
-                      "direction": "horizontal",
-                      "gap": "sm",
-                      "children": [
-                        {
-                          "type": "selectFilter",
-                          "name": "region",
-                          "label": "Region",
-                          "style": "chips",
-                          "options": [
-                            {
-                              "label": "East Asia & Pacific",
-                              "value": "East Asia & Pacific"
-                            },
-                            {
-                              "label": "Europe & Central Asia",
-                              "value": "Europe & Central Asia"
-                            },
-                            {
-                              "label": "Latin America & Caribbean",
-                              "value": "Latin America & Caribbean"
-                            },
-                            {
-                              "label": "Middle East, North Africa, Afghanistan & Pakistan",
-                              "value": "Middle East, North Africa, Afghanistan & Pakistan"
-                            },
-                            {
-                              "label": "North America",
-                              "value": "North America"
-                            },
-                            {
-                              "label": "South Asia",
-                              "value": "South Asia"
-                            },
-                            {
-                              "label": "Sub-Saharan Africa",
-                              "value": "Sub-Saharan Africa"
-                            }
-                          ]
-                        }
-                      ]
-                    },
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "kpis",
                       "items": [
                         {
-                          "label": "Economies",
+                          "label": "Life expectancy in the average country",
                           "value": {
-                            "$data": "total",
+                            "$data": "typical",
                             "path": "rows.0.measure1"
-                          }
+                          },
+                          "format": "number"
                         },
                         {
                           "label": "People",
@@ -921,14 +672,6 @@
                             "path": "rows.0.measure2"
                           },
                           "format": "compact"
-                        },
-                        {
-                          "label": "Life expectancy (years)",
-                          "value": {
-                            "$data": "typical",
-                            "path": "rows.0.measure1"
-                          },
-                          "format": "number"
                         },
                         {
                           "label": "Unemployment (%)",
@@ -941,139 +684,87 @@
                       ]
                     },
                     {
-                      "type": "card",
-                      "title": "Life expectancy",
-                      "description": "In years",
-                      "children": [
+                      "type": "selectFilter",
+                      "name": "region",
+                      "label": "Region",
+                      "style": "chips",
+                      "options": [
                         {
-                          "type": "geoMap",
-                          "data": "map",
-                          "region": "group1",
-                          "value": "measure1",
-                          "format": "number"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "Income and life expectancy",
-                          "description": "The 120 most populous, sized by population",
-                          "children": [
-                            {
-                              "type": "scatter",
-                              "data": "dots",
-                              "x": {
-                                "column": {
-                                  "$field": "country.gdp_per_person"
-                                },
-                                "label": "GDP per person"
-                              },
-                              "y": {
-                                "column": {
-                                  "$field": "country.life_expectancy"
-                                },
-                                "label": "Life expectancy"
-                              },
-                              "by": {
-                                "$field": "country.income_group"
-                              },
-                              "size": {
-                                "$field": "country.population"
-                              },
-                              "label": {
-                                "$field": "country.name"
-                              },
-                              "xFormat": "currencyCompact"
-                            }
-                          ]
+                          "label": "East Asia & Pacific",
+                          "value": "East Asia & Pacific"
                         },
                         {
-                          "type": "card",
-                          "title": "The world's GDP",
-                          "description": "In billions of US dollars, by region",
-                          "children": [
-                            {
-                              "type": "treemap",
-                              "data": "sizes",
-                              "category": "group2",
-                              "group": {
-                                "$field": "country.region"
-                              },
-                              "value": "measure1",
-                              "format": "number"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "card",
-                      "title": "Inflation in the G7",
-                      "description": "Consumer prices, % a year since 2000",
-                      "children": [
-                        {
-                          "type": "smallMultiples",
-                          "data": "inflation",
-                          "by": "group1",
-                          "x": "group2",
-                          "y": "measure1",
-                          "kind": "area",
-                          "format": "number"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "Highest GDP per person",
-                          "description": "In current US dollars",
-                          "children": [
-                            {
-                              "type": "leaderboard",
-                              "data": "richest",
-                              "label": {
-                                "$field": "country.name"
-                              },
-                              "value": {
-                                "$field": "country.gdp_per_person"
-                              },
-                              "format": "currency",
-                              "limit": 15
-                            }
-                          ]
+                          "label": "Europe & Central Asia",
+                          "value": "Europe & Central Asia"
                         },
                         {
-                          "type": "card",
-                          "title": "Life expectancy since 1960",
-                          "description": "The lowest and highest year of each G20 country",
-                          "children": [
-                            {
-                              "type": "dumbbell",
-                              "data": "lives",
-                              "category": "group1",
-                              "from": {
-                                "column": "measure1",
-                                "label": "Lowest"
-                              },
-                              "to": {
-                                "column": "measure2",
-                                "label": "Highest"
-                              },
-                              "format": "number"
-                            }
-                          ]
+                          "label": "Latin America & Caribbean",
+                          "value": "Latin America & Caribbean"
+                        },
+                        {
+                          "label": "Middle East, North Africa, Afghanistan & Pakistan",
+                          "value": "Middle East, North Africa, Afghanistan & Pakistan"
+                        },
+                        {
+                          "label": "North America",
+                          "value": "North America"
+                        },
+                        {
+                          "label": "South Asia",
+                          "value": "South Asia"
+                        },
+                        {
+                          "label": "Sub-Saharan Africa",
+                          "value": "Sub-Saharan Africa"
                         }
                       ]
                     },
                     {
-                      "type": "card",
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": [
+                        "How has life expectancy changed since 1960?",
+                        "Where is inflation highest?",
+                        "Which economies are growing fastest?"
+                      ]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
+                      "title": "Income and life expectancy",
+                      "description": "Each dot is a country, sized by its people: the 120 most populous",
+                      "children": [
+                        {
+                          "type": "scatter",
+                          "data": "dots",
+                          "x": {
+                            "column": {
+                              "$field": "country.gdp_per_person"
+                            },
+                            "label": "GDP per person"
+                          },
+                          "y": {
+                            "column": {
+                              "$field": "country.life_expectancy"
+                            },
+                            "label": "Life expectancy"
+                          },
+                          "by": {
+                            "$field": "country.income_group"
+                          },
+                          "size": {
+                            "$field": "country.population"
+                          },
+                          "label": {
+                            "$field": "country.name"
+                          },
+                          "xFormat": "currencyCompact"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "section",
                       "title": "Largest economies",
                       "description": "Each opens on its own page",
                       "children": [
@@ -1243,9 +934,8 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "link",
                       "label": "← World",
@@ -1254,129 +944,97 @@
                       }
                     },
                     {
-                      "type": "grid",
-                      "columns": 3,
-                      "children": [
+                      "type": "recordFields",
+                      "data": "country",
+                      "fields": [
                         {
-                          "type": "card",
-                          "title": "Now",
-                          "children": [
-                            {
-                              "type": "recordFields",
-                              "data": "country",
-                              "fields": [
-                                {
-                                  "$field": "country.name"
-                                },
-                                {
-                                  "$field": "country.region"
-                                },
-                                {
-                                  "$field": "country.income_group"
-                                },
-                                {
-                                  "$field": "country.capital"
-                                },
-                                {
-                                  "$field": "country.population"
-                                },
-                                {
-                                  "$field": "country.gdp_billions"
-                                },
-                                {
-                                  "$field": "country.gdp_per_person"
-                                },
-                                {
-                                  "$field": "country.gdp_growth"
-                                },
-                                {
-                                  "$field": "country.inflation"
-                                },
-                                {
-                                  "$field": "country.unemployment"
-                                },
-                                {
-                                  "$field": "country.life_expectancy"
-                                }
-                              ]
-                            }
-                          ]
+                          "$field": "country.name"
                         },
                         {
-                          "type": "card",
-                          "title": "GDP per person",
-                          "span": 2,
-                          "description": "In current US dollars, since 1960",
-                          "children": [
-                            {
-                              "type": "timeSeries",
-                              "data": "years",
-                              "x": "group1",
-                              "kind": "area",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "GDP per person"
-                                }
-                              ],
-                              "format": "currencyCompact",
-                              "empty": "Only the G20's countries have a history here"
-                            }
-                          ]
+                          "$field": "country.region"
+                        },
+                        {
+                          "$field": "country.income_group"
+                        },
+                        {
+                          "$field": "country.capital"
+                        },
+                        {
+                          "$field": "country.population"
+                        },
+                        {
+                          "$field": "country.gdp_billions"
+                        },
+                        {
+                          "$field": "country.gdp_per_person"
+                        },
+                        {
+                          "$field": "country.gdp_growth"
+                        },
+                        {
+                          "$field": "country.inflation"
+                        },
+                        {
+                          "$field": "country.unemployment"
+                        },
+                        {
+                          "$field": "country.life_expectancy"
                         }
                       ]
                     },
                     {
-                      "type": "grid",
-                      "columns": 2,
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": ["How does it compare with its neighbors?"]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
+                      "title": "GDP per person",
+                      "description": "In current US dollars, since 1960",
                       "children": [
                         {
-                          "type": "card",
-                          "title": "Growth, inflation and unemployment",
-                          "description": "In %, since 1990",
-                          "children": [
+                          "type": "timeSeries",
+                          "data": "years",
+                          "x": "group1",
+                          "kind": "area",
+                          "series": [
                             {
-                              "type": "timeSeries",
-                              "data": "recent",
-                              "x": "group1",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Growth"
-                                },
-                                {
-                                  "column": "measure2",
-                                  "label": "Inflation"
-                                },
-                                {
-                                  "column": "measure3",
-                                  "label": "Unemployment"
-                                }
-                              ],
-                              "format": "number",
-                              "empty": "Only the G20's countries have a history here"
+                              "column": "measure1",
+                              "label": "GDP per person"
                             }
-                          ]
-                        },
+                          ],
+                          "format": "currencyCompact",
+                          "empty": "Only the G20's countries have a history here"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "section",
+                      "title": "Growth, inflation and unemployment",
+                      "description": "In %, since 1990",
+                      "children": [
                         {
-                          "type": "card",
-                          "title": "Life expectancy",
-                          "description": "In years, since 1960",
-                          "children": [
+                          "type": "timeSeries",
+                          "data": "recent",
+                          "x": "group1",
+                          "series": [
                             {
-                              "type": "timeSeries",
-                              "data": "years",
-                              "x": "group1",
-                              "series": [
-                                {
-                                  "column": "measure2",
-                                  "label": "Life expectancy"
-                                }
-                              ],
-                              "format": "number",
-                              "empty": "Only the G20's countries have a history here"
+                              "column": "measure1",
+                              "label": "Growth"
+                            },
+                            {
+                              "column": "measure2",
+                              "label": "Inflation"
+                            },
+                            {
+                              "column": "measure3",
+                              "label": "Unemployment"
                             }
-                          ]
+                          ],
+                          "format": "number",
+                          "empty": "Only the G20's countries have a history here"
                         }
                       ]
                     },

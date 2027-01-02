@@ -7,6 +7,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { z } from "zod";
 
 import { backHome, ErrorState } from "#/components/app/error-state.tsx";
 import { useSetPageContext } from "#/components/app/page-context.tsx";
@@ -19,6 +20,12 @@ import type { SpecSource } from "./ui-spec/use-spec-data.ts";
 import { SpecSection } from "./workspace-plugin-panel.tsx";
 
 const BODY_CLASS = "mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8";
+const SPLIT_BODY_CLASS = "w-full px-4 py-6 md:px-8 md:py-8";
+
+const rootSchema = z.object({ root: z.object({ type: z.string() }) });
+
+const isSplit = ({ body }: StoredPage) =>
+  body.kind === "spec" && rootSchema.safeParse(body.spec).data?.root.type === "split";
 
 export const WorkspacePluginPageSkeleton = () => (
   <>
@@ -124,8 +131,8 @@ export const WorkspacePluginPage = ({ pageId, pluginId }: { pageId: string; plug
         icon={<Icon name={page.icon} />}
         tab={{ icon: page.icon, title: page.title }}
       />
-      <div className={BODY_CLASS}>
-        {page.description === undefined ? null : (
+      <div className={isSplit(page) ? SPLIT_BODY_CLASS : BODY_CLASS}>
+        {page.description === undefined || isSplit(page) ? null : (
           <p className="text-sm text-muted-foreground">{page.description}</p>
         )}
         <PageBody key={JSON.stringify(params)} page={page} params={params} source={source} />

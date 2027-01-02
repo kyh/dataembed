@@ -73,7 +73,7 @@ A workspace plugin can add up to 10 **pages**, each a whole page of the app at `
 - **Links** to a page give its params: literal text, or `{ "$param": "…" }` to pass one on. A record list or table's `open` opens each record on a page instead of its own, its id in a param: `"open": { "page": "account", "param": "company" }`.
 - **Pages not built yet:** a link or `open` naming a page the plugin lacks says what it shows in `build`. The first click asks the copilot to build it; once it exists, clicks go straight there.
 
-Each demo database comes with its **template**: the Power projects demo's has a **Grid pipeline** dashboard (a technology filter, totals, maps and charts), whose projects each open a page of their own.
+Each demo database comes with its **template**: the Power projects demo's has a **Grid pipeline** page (how far the latest projects slipped, drawn large, beside the capacity being built and a technology filter), whose projects each open a page of their own.
 
 ### Panels and places
 
@@ -151,10 +151,19 @@ A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` 
 - **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
 - **Buttons** make one write that can be undone (`records.update`, `views.update`); one that may overwrite data asks the viewer first. Nothing irreversible, nothing admin, nothing that reaches outside the workspace.
 - **Links** go to a record, an object, a page of the plugin, or an `https` page in a new tab.
-- **Ask** opens a new copilot thread in the chat bar with the viewer's question, or a prompt they picked, in its box. Nothing is sent until they send it.
+- **Ask** lists prompts, or without any a box to type in. The one picked or typed opens a new copilot thread in the chat bar with it in its box. Nothing is sent until they send it.
 - **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 8 tabs, 12 columns per table, 30 fields per record. The whole manifest: 512 KB.
 
 Everything runs as the viewer: a panel never shows what its viewer can't read.
+
+### Pages that read as one view
+
+A page reads best as one view. Put a `split` at its root, and it takes the page's whole width:
+
+- **Its `aside`** is a narrow column that stays as the rest scrolls: `kpis` (the first drawn large), a `selectFilter` as chips, a record's fields under its name, and an `ask` whose prompts cover what the page leaves out.
+- **Its `children`** are usually two `section`s: one chart, drawn large, then the records worth opening.
+
+On a phone the numbers and the filter come first, then the rest, then the prompts. Agents build pages this way unless you ask for a dashboard.
 
 ### Dashboards
 

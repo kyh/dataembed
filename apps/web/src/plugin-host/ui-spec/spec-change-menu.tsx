@@ -54,6 +54,7 @@ const NODE_LABELS = {
   selectFilter: "filter",
   separator: "line",
   smallMultiples: "set of small charts",
+  split: "layout",
   stack: "group",
   table: "table",
   tabs: "set of tabs",

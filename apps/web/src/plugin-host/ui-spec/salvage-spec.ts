@@ -23,10 +23,11 @@ const salvageNode = (value: JsonValue) => {
     return UNDRAWABLE_NODE;
   }
 
-  const { children, tabs } = node;
+  const { aside, children, tabs } = node;
 
   const rebuilt = uiNodeSchema.safeParse({
     ...node,
+    ...(Array.isArray(aside) && { aside: aside.map(salvageNode) }),
     ...(Array.isArray(children) && { children: children.map(salvageNode) }),
     ...(Array.isArray(tabs) && { tabs: tabs.map(salvageTab) }),
   });

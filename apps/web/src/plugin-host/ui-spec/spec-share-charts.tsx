@@ -11,6 +11,7 @@ import { NO_VALUE } from "#/components/charts/measure-text.ts";
 
 import { formatsOf } from "./spec-format.ts";
 import { cellColorOf, chartWithRows } from "./spec-rows-frame.tsx";
+import { useChartHeight } from "./spec-split.tsx";
 
 const partsOf = (rows: SpecRows, category: string, value: string) =>
   rows.rows.map((row) => ({
@@ -80,6 +81,8 @@ export const SpecSegmentedBar = chartWithRows<UiNodeOf<"segmentedBar">>(({ node,
 }, "h-12");
 
 const Treemap = ({ node, rows }: { node: UiNodeOf<"treemap">; rows: SpecRows }) => {
+  const height = useChartHeight();
+
   const tiles = useMemo(
     () =>
       rows.rows.map((row) => ({
@@ -95,6 +98,7 @@ const Treemap = ({ node, rows }: { node: UiNodeOf<"treemap">; rows: SpecRows }) 
     <TreemapChart
       ariaLabel={node.value}
       format={formatsOf(node.format, node.currency).format}
+      height={height}
       tiles={tiles}
     />
   );
@@ -148,6 +152,8 @@ export const SpecFunnel = chartWithRows<UiNodeOf<"funnel">>(({ node, rows }) => 
 }, "h-40");
 
 const Flow = ({ node, rows }: { node: UiNodeOf<"flow">; rows: SpecRows }) => {
+  const height = useChartHeight();
+
   const flows = useMemo(
     () =>
       rows.rows.map((row) => ({
@@ -163,6 +169,7 @@ const Flow = ({ node, rows }: { node: UiNodeOf<"flow">; rows: SpecRows }) => {
       ariaLabel={node.value}
       flows={flows}
       format={formatsOf(node.format, node.currency).format}
+      height={height}
     />
   );
 };

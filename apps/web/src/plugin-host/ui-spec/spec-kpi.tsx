@@ -17,6 +17,7 @@ import type { Scalar } from "./shown-value.tsx";
 import { numberOf, textOf, useShown } from "./shown-value.tsx";
 import { changeOf, formatsOf } from "./spec-format.ts";
 import { valuesOf } from "./spec-rows-frame.tsx";
+import { useSplitPart } from "./spec-split.tsx";
 import { useBoundRows } from "./use-bound-rows.ts";
 
 const TONES = {
@@ -103,16 +104,35 @@ const TrendLine = ({
   );
 };
 
-const KpiBody = ({ item }: { item: KpiFields }) => {
+const KPI_LOOKS = {
+  card: {
+    figure: "text-2xl font-semibold",
+    frame: "gap-1.5 raised p-3",
+    label: "truncate text-xs",
+  },
+  headline: {
+    figure: "text-5xl font-medium tracking-tight",
+    frame: "gap-1",
+    label: "order-1 text-sm",
+  },
+  plain: {
+    figure: "text-xl font-medium tracking-tight",
+    frame: "gap-0.5",
+    label: "order-1 text-sm",
+  },
+} as const;
+
+const KpiBody = ({ item, look }: { item: KpiFields; look: keyof typeof KPI_LOOKS }) => {
+  const { figure, frame, label } = KPI_LOOKS[look];
   const read = useShownChange(item.value, item.previous);
   const { format } = formatsOf(item.format, item.currency);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 raised p-3">
-      <span className="truncate text-xs text-muted-foreground">{item.label}</span>
+    <div className={cn("flex min-w-0 flex-col", frame)}>
+      <span className={cn("text-muted-foreground", label)}>{item.label}</span>
       {read.kind === "ready" ? (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-2xl font-semibold tabular-nums">
+          <span className={cn("tabular-nums", figure)}>
             {numberOf(read.data.shown) === null
               ? textOf(read.data.shown)
               : format(numberOf(read.data.shown) ?? 0)}
@@ -129,20 +149,35 @@ const KpiBody = ({ item }: { item: KpiFields }) => {
       ) : (
         <ReadFallback read={read} loading={<Skeleton className="h-7 w-24 max-w-full" />} />
       )}
-      {item.trend === undefined ? null : <Trend trend={item.trend} />}
+      {item.trend === undefined ? null : (
+        <div className="order-2">
+          <Trend trend={item.trend} />
+        </div>
+      )}
     </div>
   );
 };
 
-export const SpecKpi = ({ node }: { node: UiNodeOf<"kpi"> }) => <KpiBody item={node} />;
-
-export const SpecKpis = ({ node }: { node: UiNodeOf<"kpis"> }) => (
-  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
-    {node.items.map((item, index) => (
-      <KpiBody key={index} item={item} />
-    ))}
-  </div>
+export const SpecKpi = ({ node }: { node: UiNodeOf<"kpi"> }) => (
+  <KpiBody item={node} look={useSplitPart() === "aside" ? "headline" : "card"} />
 );
+
+export const SpecKpis = ({ node }: { node: UiNodeOf<"kpis"> }) =>
+  useSplitPart() === "aside" ? (
+    <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+      {node.items.map((item, index) => (
+        <div key={index} className={cn(index === 0 && "col-span-2")}>
+          <KpiBody item={item} look={index === 0 ? "headline" : "plain"} />
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
+      {node.items.map((item, index) => (
+        <KpiBody key={index} item={item} look="card" />
+      ))}
+    </div>
+  );
 
 const KeyValue = ({ item }: { item: UiNodeOf<"keyValues">["items"][number] }) => {
   const shown = useShown(item.value);

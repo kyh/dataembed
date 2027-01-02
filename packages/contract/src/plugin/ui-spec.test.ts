@@ -305,6 +305,16 @@ describe("validateUiSpec", () => {
     assert.deepEqual(diagnosticsOf(specOf([fieldsOf("deal")], { deal })), []);
   });
 
+  test("a split's nodes are checked where they sit, in its aside or beside it", () => {
+    const missing = { text: { $data: "missing" }, type: "text" } satisfies JsonObject;
+    const split = { aside: [missing], children: [missing], type: "split" } satisfies JsonObject;
+
+    assert.deepEqual(diagnosticsOf(specOf([split], {})), [
+      { message: "No binding missing in data", path: "root.children[0].aside[0].text" },
+      { message: "No binding missing in data", path: "root.children[0].children[0].text" },
+    ]);
+  });
+
   test("a tab's node is checked where it sits, under the tab", () => {
     const tabs = {
       tabs: [

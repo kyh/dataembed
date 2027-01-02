@@ -525,45 +525,6 @@
                       ]
                     }
                   },
-                  "phase1": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "award"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "award.phase"
-                            },
-                            "operator": "eq",
-                            "value": "phase_1"
-                          },
-                          {
-                            "field": {
-                              "$field": "award.topic"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "topic"
-                            }
-                          }
-                        ]
-                      },
-                      "measures": [
-                        {
-                          "fn": "count"
-                        },
-                        {
-                          "fn": "avg",
-                          "field": {
-                            "$field": "award.amount"
-                          }
-                        }
-                      ]
-                    }
-                  },
                   "phase2": {
                     "procedure": "records.aggregate",
                     "input": {
@@ -596,83 +557,6 @@
                         },
                         {
                           "fn": "avg",
-                          "field": {
-                            "$field": "award.amount"
-                          }
-                        }
-                      ]
-                    }
-                  },
-                  "byTopic": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "award"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "award.topic"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "topic"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "award.topic"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "sum",
-                          "field": {
-                            "$field": "award.amount"
-                          }
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
-                  "byMonth": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "award"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "award.topic"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "topic"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "award.awarded_on"
-                          },
-                          "bucket": "month"
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "sum",
                           "field": {
                             "$field": "award.amount"
                           }
@@ -756,124 +640,16 @@
                       ],
                       "limit": 8
                     }
-                  },
-                  "companies": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "award"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "award.topic"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "topic"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "award.company"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "sum",
-                          "field": {
-                            "$field": "award.amount"
-                          }
-                        },
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      },
-                      "limit": 500
-                    }
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
-                    {
-                      "type": "stack",
-                      "direction": "horizontal",
-                      "gap": "sm",
-                      "children": [
-                        {
-                          "type": "selectFilter",
-                          "name": "topic",
-                          "label": "Topic",
-                          "style": "chips",
-                          "options": [
-                            {
-                              "label": "AI",
-                              "value": "ai"
-                            },
-                            {
-                              "label": "Biomedical",
-                              "value": "biomedical"
-                            },
-                            {
-                              "label": "Biotech",
-                              "value": "biotech"
-                            },
-                            {
-                              "label": "Energy",
-                              "value": "energy"
-                            },
-                            {
-                              "label": "Environment",
-                              "value": "environment"
-                            },
-                            {
-                              "label": "Instruments",
-                              "value": "instruments"
-                            },
-                            {
-                              "label": "Manufacturing",
-                              "value": "manufacturing"
-                            },
-                            {
-                              "label": "Materials",
-                              "value": "materials"
-                            },
-                            {
-                              "label": "Robotics",
-                              "value": "robotics"
-                            },
-                            {
-                              "label": "Semiconductors",
-                              "value": "semiconductors"
-                            },
-                            {
-                              "label": "Software",
-                              "value": "software"
-                            },
-                            {
-                              "label": "Other",
-                              "value": "other"
-                            }
-                          ]
-                        }
-                      ]
-                    },
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "kpis",
                       "items": [
                         {
-                          "label": "Awarded",
+                          "label": "Awarded since {{first}}",
                           "value": {
                             "$data": "all",
                             "path": "rows.0.measure1"
@@ -888,14 +664,6 @@
                           }
                         },
                         {
-                          "label": "Average Phase I",
-                          "value": {
-                            "$data": "phase1",
-                            "path": "rows.0.measure2"
-                          },
-                          "format": "currencyCompact"
-                        },
-                        {
                           "label": "Average Phase II",
                           "value": {
                             "$data": "phase2",
@@ -906,90 +674,89 @@
                       ]
                     },
                     {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
+                      "type": "selectFilter",
+                      "name": "topic",
+                      "label": "Topic",
+                      "style": "chips",
+                      "options": [
                         {
-                          "type": "card",
-                          "title": "Money by topic",
-                          "children": [
-                            {
-                              "type": "bars",
-                              "data": "byTopic",
-                              "category": {
-                                "$field": "award.topic"
-                              },
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Awarded"
-                                }
-                              ],
-                              "format": "currencyCompact"
-                            }
-                          ]
+                          "label": "AI",
+                          "value": "ai"
                         },
                         {
-                          "type": "card",
-                          "title": "Awarded by month",
-                          "description": "The NSF made none from October 2025 to April 2026",
-                          "children": [
-                            {
-                              "type": "timeSeries",
-                              "data": "byMonth",
-                              "x": "group1",
-                              "kind": "bar",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Awarded"
-                                }
-                              ],
-                              "format": "currencyCompact"
-                            }
-                          ]
+                          "label": "Biomedical",
+                          "value": "biomedical"
+                        },
+                        {
+                          "label": "Biotech",
+                          "value": "biotech"
+                        },
+                        {
+                          "label": "Energy",
+                          "value": "energy"
+                        },
+                        {
+                          "label": "Environment",
+                          "value": "environment"
+                        },
+                        {
+                          "label": "Instruments",
+                          "value": "instruments"
+                        },
+                        {
+                          "label": "Manufacturing",
+                          "value": "manufacturing"
+                        },
+                        {
+                          "label": "Materials",
+                          "value": "materials"
+                        },
+                        {
+                          "label": "Robotics",
+                          "value": "robotics"
+                        },
+                        {
+                          "label": "Semiconductors",
+                          "value": "semiconductors"
+                        },
+                        {
+                          "label": "Software",
+                          "value": "software"
+                        },
+                        {
+                          "label": "Other",
+                          "value": "other"
                         }
                       ]
                     },
                     {
-                      "type": "grid",
-                      "columns": 3,
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": [
+                        "Which topics get the most money?",
+                        "Who won the most grants?",
+                        "Who moved from Phase I to Phase II?"
+                      ]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
+                      "title": "Where the startups are",
+                      "description": "By amount awarded",
                       "children": [
                         {
-                          "type": "card",
-                          "title": "Where the startups are",
-                          "span": 2,
-                          "description": "By amount awarded",
-                          "children": [
-                            {
-                              "type": "geoMap",
-                              "data": "byState",
-                              "scope": "us",
-                              "region": "group1",
-                              "value": "measure1",
-                              "format": "currencyCompact"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "card",
-                          "title": "Most funded companies",
-                          "description": "Each one's grants, added up",
-                          "children": [
-                            {
-                              "type": "leaderboard",
-                              "data": "companies",
-                              "label": "group1",
-                              "value": "measure1",
-                              "format": "currency",
-                              "limit": 11
-                            }
-                          ]
+                          "type": "geoMap",
+                          "data": "byState",
+                          "scope": "us",
+                          "region": "group1",
+                          "value": "measure1",
+                          "format": "currencyCompact"
                         }
                       ]
                     },
                     {
-                      "type": "card",
+                      "type": "section",
                       "title": "Running out next",
                       "description": "Grants ending from {{nextMonthWords}}, soonest first",
                       "children": [
