@@ -16,7 +16,7 @@ import { Tailored } from "./_components/tailored.tsx";
 
 export const metadata = pageMetadata({
   description:
-    "Connect your data and generate an app that fits the way you work. Boards, pages and live dashboards on your own rows: edit records with Undo, and reshape any of it, for yourself or your team. Open source.",
+    "Connect your data and generate an app that fits the way you work. Pick a map, a timeline, a board or a dashboard, ask for changes from one chat bar, and edit your records with Undo. Open source.",
   path: "/",
   title: "Tailored Software",
 });
@@ -26,9 +26,9 @@ const Page = () => (
     <JsonLd node={HOME_GRAPH} />
     <Hero />
     <Tailored />
+    <Features />
     <Stats />
     <Examples />
-    <Features />
     <Changes />
     <HowItWorks />
     <AgentsSection />

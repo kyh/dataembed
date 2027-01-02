@@ -40,8 +40,8 @@ export const GetStarted = () => (
           </Text>
           <div>
             <Text tone="muted" className="max-w-sm text-pretty">
-              Get the Mac app, then connect your Postgres or start on a demo database and ask for
-              the first thing you need. Hand your own agent a key when you&apos;re ready.
+              Get the Mac app, then connect your Postgres or start on a demo database, and pick your
+              first view. Hand your own agent a key when you&apos;re ready.
             </Text>
             <div className="mt-8 mb-3 flex flex-wrap items-center gap-2">
               <MacDownloadButton />

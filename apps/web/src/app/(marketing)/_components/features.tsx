@@ -4,8 +4,10 @@ import type { StaticImageData } from "next/image";
 import { ShaderPanel } from "#/components/site/shader-panel.tsx";
 import { Text, TwoTone } from "#/components/site/text.tsx";
 
+import askPhone from "../_assets/ask-phone.webp";
 import ask from "../_assets/ask.webp";
-import filtered from "../_assets/filtered.webp";
+import pickViewPhone from "../_assets/pick-view-phone.webp";
+import pickView from "../_assets/pick-view.webp";
 import source from "../_assets/source.webp";
 import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
@@ -16,50 +18,59 @@ interface Row {
   subtitle: string;
   description: string;
   shot: StaticImageData;
+  phone?: { src: StaticImageData; alt: string };
   alt: string;
   shotClassName: string;
+  panelClassName?: string;
 }
 
 const ROWS: Row[] = [
   {
-    alt: "The copilot beside a dashboard of food recalls, asked to add the recalls still ongoing beside the share finished",
+    alt: "Pick a view: a list of ways to see the power projects, beside a sketch of the one pointed at",
     description:
-      "Describe the dashboard you want and the copilot builds it from your tables: numbers with their change from before, charts, funnels, maps and tables. Right-click any part and ask for a change, and only that part is rebuilt.",
-    shot: ask,
-    shotClassName: "w-[150%] rounded-r-none",
-    subtitle: "The copilot builds it from your tables",
-    title: "Ask in plain words",
+      "A map if your records have a latitude and longitude, a timeline if they have dates, a board if they have stages. You only see the views that fit. Change the view and keep the data, or change the data and keep the view where it fits.",
+    phone: {
+      alt: "Pick a view on a phone: a list of ways to see the power projects",
+      src: pickViewPhone,
+    },
+    shot: pickView,
+    panelClassName: "sm:justify-start sm:pr-0",
+    shotClassName: "w-full max-w-none sm:w-[115%] sm:rounded-r-none",
+    subtitle: "Only the ones that fit your data",
+    title: "Pick a view",
   },
   {
-    alt: "The same dashboard filtered to undeclared allergens, each number showing its change from the 90 days before",
+    alt: "A dashboard of food recalls with the chat bar open over it, asked what's behind the Class I recalls, and the copilot's answer: undeclared allergens and salmonella, 14 each",
     description:
-      "Pick a period or a kind of recall, and the numbers and charts that use it follow. Turn on Compare to see the change from the period before. Each part reads your tables when you open it, so there is nothing to sync.",
-    shot: filtered,
-    shotClassName: "w-[120%] rounded-r-none",
-    subtitle: "Filter the whole page at once",
-    title: "Interactive by default",
+      "One chat bar sits at the bottom of every page. Ask it to find a record, change a hundred, or build a dashboard with filters and charts. The copilot sees the page you're on, and its answer opens right there.",
+    phone: {
+      alt: "The same question and answer in the chat bar, on a phone",
+      src: askPhone,
+    },
+    shot: ask,
+    shotClassName: "w-full",
+    subtitle: "The same bar under every view",
+    title: "Ask in plain words",
   },
   {
     alt: "Where's this from: the SQL behind a number, the values it ran with and the row it returned",
     description:
-      "Right-click any part and choose Where's this from? to see the SQL it ran, the values it ran with and the first rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
+      "On a dashboard, right-click any number or chart and choose Where's this from? to see the SQL it ran, the values it ran with and the first rows it got back. Nothing is a black box, and the numbers your team argues about have a source.",
     shot: source,
-    shotClassName: "w-[80%]",
+    panelClassName: "h-96 items-start justify-start pr-0 pb-0",
+    shotClassName: "w-[130%] max-w-none rounded-b-none max-lg:rounded-r-none lg:w-[80%]",
     subtitle: "The SQL and rows behind any number",
     title: "Check where it comes from",
   },
 ];
 
-/** Ask, filter, check: a row each, beside a screenshot of it. */
+/** Pick a view, ask, check: a row each, beside a screenshot of it. */
 export const Features = () => (
   <section id="features">
     <Wrapper className="py-24">
       <Grid>
         <Text tag="h2" variant="displaySM" className="col-span-12 text-balance lg:col-span-6">
-          <TwoTone
-            lead="Say you want a dashboard."
-            rest="Ask for it, filter it, check every number."
-          />
+          <TwoTone lead="Connect your data." rest="Then pick how you want to see it." />
         </Text>
       </Grid>
       <div className="mt-12 flex flex-col gap-6">
@@ -80,15 +91,15 @@ export const Features = () => (
             </div>
             <ShaderPanel
               seed={index + 4}
-              bleed="corner"
               corners="inner"
-              className="col-span-12 h-96 items-start justify-start lg:col-span-7 lg:h-112"
+              className={cn("col-span-12 lg:col-span-7 lg:h-112", row.panelClassName)}
             >
               <AppShot
                 src={row.shot}
                 alt={row.alt}
-                sizes="(min-width: 64rem) 60vw, 120vw"
-                className={cn("relative h-auto max-w-none rounded-b-none", row.shotClassName)}
+                phone={row.phone}
+                sizes="(min-width: 64rem) 50vw, 100vw"
+                className={cn("relative h-auto", row.shotClassName)}
               />
             </ShaderPanel>
           </Grid>

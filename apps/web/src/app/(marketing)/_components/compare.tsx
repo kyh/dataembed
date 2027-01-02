@@ -11,7 +11,7 @@ const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: 
     offTheShelf: "Its maker",
   },
   {
-    dataembed: "Every table, or a finished demo",
+    dataembed: "Views that fit your data, or a demo",
     generated: "A blank page",
     label: "Where you start",
     offTheShelf: "The screens it comes with",
@@ -29,7 +29,7 @@ const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: 
     offTheShelf: "Its settings, or wait for its maker",
   },
   {
-    dataembed: "A Just-me layer over the same rows",
+    dataembed: "A Just-me layer over the same records",
     generated: "Build it in",
     label: "A version for one person",
     offTheShelf: "As far as its settings go",
@@ -41,7 +41,7 @@ const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: 
     offTheShelf: "Depends on the app",
   },
   {
-    dataembed: "The same tools as you, over MCP",
+    dataembed: "The same tools as the copilot, over MCP",
     generated: "Build it in",
     label: "Your own agent",
     offTheShelf: "Depends on the app",

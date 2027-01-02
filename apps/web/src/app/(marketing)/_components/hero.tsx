@@ -3,13 +3,17 @@ import { siteButtonVariants } from "#/components/site/site-button.ts";
 import { Text } from "#/components/site/text.tsx";
 import { siteConfig } from "#/lib/site-config.ts";
 
-import dashboard from "../_assets/dashboard.webp";
+import powerMapPhone from "../_assets/power-map-phone.webp";
+import powerMap from "../_assets/power-map.webp";
 import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
 import { MacDownloadButton } from "./mac-download-button.tsx";
 import { MacDownloadNote } from "./mac-download-note.tsx";
 import { ScrollWindow } from "./scroll-window.tsx";
 import { Wrapper } from "./wrapper.tsx";
+
+const ALT =
+  "314 US power plants on a map, a dot for each, sized by capacity and colored by technology, over a chat bar that says Ask anything";
 
 export const Hero = () => (
   <section>
@@ -34,15 +38,16 @@ export const Hero = () => (
             <MacDownloadNote />
           </div>
         </div>
-        <ScrollWindow className="bg-muted relative col-span-12 h-96 overflow-hidden rounded-xl lg:col-span-7 lg:h-full">
+        <ScrollWindow className="bg-muted relative col-span-12 aspect-5/6 overflow-hidden rounded-xl sm:aspect-square lg:aspect-auto lg:col-span-7 lg:h-full">
           <PaintShader seed={1} className="absolute inset-0 size-full" />
-          <div className="relative size-full overflow-hidden pt-12 pl-8 lg:pt-16 lg:pl-12">
+          <div className="relative flex size-full items-center justify-center p-6 lg:p-8">
             <AppShot
-              src={dashboard}
-              alt="A dashboard of US power plants on their way: a technology filter, capacity waiting, being built and online this year, a map of the plants, and charts of capacity by stage, year and technology"
-              sizes="(min-width: 64rem) 75vw, 150vw"
+              src={powerMap}
+              alt={ALT}
+              phone={{ alt: ALT, src: powerMapPhone }}
+              sizes="(min-width: 64rem) 50vw, 100vw"
               preload
-              className="h-auto w-[150%] max-w-none rounded-r-none rounded-b-none lg:w-[145%]"
+              className="size-auto max-h-full max-w-full"
             />
           </div>
         </ScrollWindow>
