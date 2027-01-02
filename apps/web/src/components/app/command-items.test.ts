@@ -56,7 +56,7 @@ const headings = (groups: CommandMenuGroup[]) => groups.map((group) => group.hea
 const labels = (groups: CommandMenuGroup[], heading: CommandMenuGroup["heading"]) =>
   groups.find((group) => group.heading === heading)?.items.map((item) => item.label) ?? [];
 
-test("the groups come in order: Records, Go to, Actions, Help", () => {
+test("the groups come in order, the records that arrive late after the rest", () => {
   const groups = buildCommandGroups(
     sources({
       query: "a",
@@ -64,7 +64,7 @@ test("the groups come in order: Records, Go to, Actions, Help", () => {
     }),
   );
 
-  assert.deepEqual(headings(groups), ["Records", "Go to", "Actions", "Help"]);
+  assert.deepEqual(headings(groups), ["Go to", "Actions", "Help", "Records"]);
 
   const blank = buildCommandGroups(sources());
   assert.deepEqual(headings(blank), ["Go to", "Actions", "Help"]);
@@ -103,7 +103,7 @@ test("records show only for a non-blank query, an object's at a time", () => {
     "Help",
   ]);
 
-  const [records] = buildCommandGroups(sources({ query: "globex", results }));
+  const records = buildCommandGroups(sources({ query: "globex", results })).at(-1);
   assert.equal(records?.heading, "Records");
   assert.deepEqual(
     records.items.map((item) => [item.label, item.hint, item.icon]),
@@ -160,7 +160,7 @@ test("the query narrows every group but Records, by every word it has", () => {
     labels(settings, "Go to"),
     SETTINGS_SECTIONS.map((section) => section.label),
   );
-  assert.deepEqual(headings(settings), ["Records", "Go to"]);
+  assert.deepEqual(headings(settings), ["Go to", "Records"]);
 
   assert.deepEqual(labels(buildCommandGroups(sources({ query: "deal" })), "Go to"), ["Deals"]);
   assert.deepEqual(labels(buildCommandGroups(sources({ query: "data sources" })), "Go to"), [

@@ -5,7 +5,6 @@ import {
   Faceted,
   FacetedContent,
   FacetedEmpty,
-  FacetedGroup,
   FacetedInput,
   FacetedItem,
   FacetedItemIndicator,
@@ -114,30 +113,32 @@ export const FieldPicker = <TField extends MenuField>({
         </span>
         <ChevronsUpDownIcon data-icon="inline-end" className="opacity-50" />
       </FacetedTrigger>
-      <FacetedContent className="w-52">
+      <FacetedContent
+        label="Fields"
+        className="w-52"
+        items={fields}
+        itemToStringValue={({ label }) => label}
+      >
         <FacetedInput placeholder="Search fields…" />
+        <FacetedEmpty>No fields found.</FacetedEmpty>
         <FacetedList>
-          <FacetedEmpty>No fields found.</FacetedEmpty>
-          <FacetedGroup>
-            {fields.map((field) => (
-              <FacetedItem
-                key={getKey(field)}
-                value={getKey(field)}
-                keywords={[field.label]}
-                checked={getKey(field) === selectedId}
-                onSelect={() => {
-                  onSelect(field);
-                  setOpen(false);
-                }}
-              >
-                {field.icon
-                  ? React.createElement(field.icon, { className: "text-muted-foreground" })
-                  : null}
-                <span className="truncate">{field.label}</span>
-                <FacetedItemIndicator />
-              </FacetedItem>
-            ))}
-          </FacetedGroup>
+          {(field: TField) => (
+            <FacetedItem
+              key={getKey(field)}
+              value={field}
+              checked={getKey(field) === selectedId}
+              onClick={() => {
+                onSelect(field);
+                setOpen(false);
+              }}
+            >
+              {field.icon
+                ? React.createElement(field.icon, { className: "text-muted-foreground" })
+                : null}
+              <span className="truncate">{field.label}</span>
+              <FacetedItemIndicator />
+            </FacetedItem>
+          )}
         </FacetedList>
       </FacetedContent>
     </Faceted>

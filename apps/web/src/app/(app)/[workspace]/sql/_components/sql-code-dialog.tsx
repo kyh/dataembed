@@ -9,9 +9,9 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { toast } from "@repo/ui/lib/toast";
 import { CopyIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import type { CodeTarget } from "./sql-to-code.ts";
 import { CODE_TARGETS, codeOf } from "./sql-to-code.ts";

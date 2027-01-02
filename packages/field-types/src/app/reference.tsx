@@ -12,19 +12,23 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
-  CommandGroup,
+  CommandEmpty,
   CommandInput,
   CommandItem,
+  CommandItemCheck,
   CommandList,
+  CommandSeparator,
+  CommandStatus,
 } from "@repo/ui/components/command";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Spinner } from "@repo/ui/components/spinner";
+import { matchesWords } from "@repo/ui/lib/match-words";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 
 const CHIP_CLASS =
   "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md bg-fill-selected px-2 text-xs font-medium";
@@ -61,6 +65,8 @@ const ReferenceChip = ({
   );
 };
 
+const CLEAR = { id: null, label: "Clear" };
+
 const RecordPicker = ({
   onClear,
   onSelect,
@@ -78,56 +84,74 @@ const RecordPicker = ({
   const [query, setQuery] = useState("");
   const [debounced] = useDebouncedValue(query, { wait: 200 });
 
-  const results = readStateOf(
-    useQuery({
-      ...orpc.records.search.queryOptions({
-        input: { limit: 20, object: target.id, query: debounced, workspace: slug },
-      }),
-      placeholderData: keepPreviousData,
+  const search = useQuery({
+    ...orpc.records.search.queryOptions({
+      input: { limit: 20, object: target.id, query: debounced, workspace: slug },
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
+
+  const results = readStateOf(search);
+  const searching = query !== debounced || search.isPlaceholderData;
 
   const plural = target.labelPlural.toLowerCase();
-  const found = results.kind === "ready" ? results.data.results : [];
+
+  const found = (results.kind === "ready" ? results.data.results : []).filter(
+    ({ label }) => !searching || matchesWords(query, label),
+  );
+
+  const clearable = selectedId !== null && query === "" && results.kind === "ready";
 
   return (
-    <Command shouldFilter={false} className="w-72">
-      <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${plural}…`} />
+    <Command
+      className="w-72"
+      label={target.labelPlural}
+      items={clearable ? [...found, CLEAR] : found}
+      itemToStringValue={({ label }) => label}
+      mode="none"
+      value={query}
+      onValueChange={setQuery}
+    >
+      <CommandInput placeholder={`Search ${plural}…`} />
       <CommandList>
-        {selectedId === null ? null : (
-          <CommandGroup>
-            <CommandItem value="__clear__" onSelect={onClear}>
-              <XIcon />
-              Clear
-            </CommandItem>
-          </CommandGroup>
-        )}
-        {found.length === 0 ? (
-          <div className="flex justify-center px-3 py-6 text-center text-sm">
-            {results.kind === "ready" ? (
-              `No ${plural} found.`
-            ) : (
-              <ReadFallback read={results} loading={<Spinner />} />
-            )}
-          </div>
-        ) : (
-          <CommandGroup>
-            {found.map((result) => (
-              <CommandItem
-                key={result.id}
-                value={result.id}
-                data-checked={result.id === selectedId}
-                onSelect={() => {
-                  remember(target.id, result.id, result.label);
-                  onSelect(result.id);
-                }}
-              >
-                <span className="truncate">{result.label}</span>
+        {(result: { id: string; label: string } | typeof CLEAR) => {
+          const { id, label } = result;
+
+          return id === null ? (
+            <Fragment key="clear">
+              {found.length > 0 ? <CommandSeparator /> : null}
+              <CommandItem value={result} onClick={onClear}>
+                <XIcon />
+                {label}
               </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
+            </Fragment>
+          ) : (
+            <CommandItem
+              key={id}
+              value={result}
+              checked={id === selectedId}
+              onClick={() => {
+                remember(target.id, id, label);
+                onSelect(id);
+              }}
+            >
+              <span className="truncate">{label}</span>
+              <CommandItemCheck />
+            </CommandItem>
+          );
+        }}
       </CommandList>
+      <CommandStatus className="justify-center">
+        {found.length === 0 && results.kind === "ready" && searching ? <Spinner /> : null}
+      </CommandStatus>
+      {results.kind === "ready" ? null : (
+        <div className="flex justify-center px-3 py-6 text-center text-sm">
+          <ReadFallback read={results} loading={<Spinner />} />
+        </div>
+      )}
+      <CommandEmpty>
+        {results.kind === "ready" && !searching ? `No ${plural} found.` : null}
+      </CommandEmpty>
     </Command>
   );
 };

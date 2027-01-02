@@ -148,6 +148,7 @@ export default defineConfig({
         "outtrue/layout-only-classname": "off",
         "outtrue/no-important": ["error", { allow: ["^top-1/2!$"] }],
         "outtrue/no-reach-in-selectors": "off",
+        "outtrue/wrapped-libraries": "off",
       },
     },
   ],

@@ -21,10 +21,10 @@ import type {
 import { useFieldValueContext } from "@repo/plugin-sdk/app";
 import type { RecordGridProps } from "@repo/plugin-sdk/contributions/view-types";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/lib/toast";
 import { functionalUpdate } from "@tanstack/react-table";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { ExportMenu } from "#/components/app/export-menu.tsx";
 import { passwordAction } from "#/components/app/give-password.tsx";

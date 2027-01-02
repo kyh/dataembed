@@ -16,7 +16,6 @@ import {
   FacetedChevron,
   FacetedContent,
   FacetedEmpty,
-  FacetedGroup,
   FacetedInput,
   FacetedItem,
   FacetedItemIndicator,
@@ -31,6 +30,7 @@ import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
 
+import type { CellSelectOption } from "../../lib/data-grid-types.ts";
 import {
   formatDateForDisplay,
   formatDateToString,
@@ -181,26 +181,28 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
         )}
         <FacetedChevron />
       </FacetedTrigger>
-      <FacetedContent className="w-56">
+      <FacetedContent
+        label={`${field.label} options`}
+        className="w-56"
+        items={options}
+        itemToStringValue={({ label }) => label}
+      >
         <FacetedInput aria-label={`Search ${field.label} options`} placeholder="Search options…" />
+        <FacetedEmpty>No options found.</FacetedEmpty>
         <FacetedList>
-          <FacetedEmpty>No options found.</FacetedEmpty>
-          <FacetedGroup>
-            {options.map((option) => (
-              <FacetedItem
-                key={option.value}
-                value={option.value}
-                keywords={[option.label]}
-                checked={selected.includes(option.value)}
-                onSelect={() => {
-                  onSelect(option.value);
-                }}
-              >
-                <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
-                <FacetedItemIndicator />
-              </FacetedItem>
-            ))}
-          </FacetedGroup>
+          {(option: CellSelectOption) => (
+            <FacetedItem
+              key={option.value}
+              value={option}
+              checked={selected.includes(option.value)}
+              onClick={() => {
+                onSelect(option.value);
+              }}
+            >
+              <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
+              <FacetedItemIndicator />
+            </FacetedItem>
+          )}
         </FacetedList>
       </FacetedContent>
     </Faceted>

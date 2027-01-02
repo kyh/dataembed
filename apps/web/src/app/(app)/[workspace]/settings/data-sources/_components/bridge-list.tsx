@@ -23,11 +23,11 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CableIcon, PlusIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { toast } from "sonner";
 
 import { CodeSnippet } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

@@ -7,10 +7,10 @@ import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
 import { KeyRoundIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { contractRule } from "#/components/forms/contract-rule.ts";

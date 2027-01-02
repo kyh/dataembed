@@ -3,9 +3,9 @@
 import {
   Command,
   CommandEmpty,
-  CommandGroup,
   CommandInput,
   CommandItem,
+  CommandItemCheck,
   CommandList,
   CommandSeparator,
 } from "@repo/ui/components/command";
@@ -28,6 +28,8 @@ import { DataGridCellWrapper } from "../data-grid-cell-wrapper.tsx";
 import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge.tsx";
 import { coverAnchor, NO_OPTIONS } from "./editor-layout.ts";
 import { getPopoverEditEnds } from "./popover-edit-ends.ts";
+
+const CLEAR = { label: "Clear all", value: null };
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();
@@ -97,7 +99,13 @@ const MultiSelectEditor = <TData extends RowData>({
   };
 
   return (
-    <Command>
+    <Command
+      label={label}
+      items={values.length > 0 && search === "" ? [...options, CLEAR] : options}
+      itemToStringValue={({ label: words }) => words}
+      value={search}
+      onValueChange={setSearch}
+    >
       <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
         {values.map((value) => {
           const option = optionByValue.get(value);
@@ -123,42 +131,39 @@ const MultiSelectEditor = <TData extends RowData>({
       <CommandInput
         aria-label={`Search ${label}`}
         autoFocus
-        value={search}
-        onValueChange={setSearch}
         onKeyDown={onInputKeyDown}
         placeholder="Search…"
       />
+      <CommandEmpty>No options found.</CommandEmpty>
       <CommandList>
-        <CommandEmpty>No options found.</CommandEmpty>
-        <CommandGroup>
-          {options.map((option) => (
+        {(option: CellSelectOption | typeof CLEAR) =>
+          option.value === null ? (
+            <React.Fragment key="clear">
+              <CommandSeparator />
+              <CommandItem
+                value={option}
+                className="justify-center"
+                onClick={() => {
+                  draftValues([]);
+                }}
+              >
+                {option.label}
+              </CommandItem>
+            </React.Fragment>
+          ) : (
             <CommandItem
               key={option.value}
-              value={option.label}
-              data-checked={values.includes(option.value)}
-              onSelect={() => {
+              value={option}
+              checked={values.includes(option.value)}
+              onClick={() => {
                 onToggle(option.value);
               }}
             >
               <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
+              <CommandItemCheck />
             </CommandItem>
-          ))}
-        </CommandGroup>
-        {values.length > 0 && (
-          <>
-            <CommandSeparator />
-            <CommandGroup>
-              <CommandItem
-                onSelect={() => {
-                  draftValues([]);
-                }}
-                className="justify-center"
-              >
-                Clear all
-              </CommandItem>
-            </CommandGroup>
-          </>
-        )}
+          )
+        }
       </CommandList>
     </Command>
   );

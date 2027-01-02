@@ -4,6 +4,8 @@ import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { XIcon } from "lucide-react";
+import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from "motion/react";
+import * as m from "motion/react-m";
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -13,23 +15,31 @@ interface ActionBarContextValue {
 
 const ActionBarContext = React.createContext<ActionBarContextValue>({});
 
-type ActionBarProps = ToolbarPrimitive.Root.Props & {
+const ARRIVE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
+const LEAVE = { duration: 0.16, ease: [0.4, 0, 1, 1] } as const;
+const AWAY = { filter: "blur(3px)", opacity: 0, scale: 0.97, y: 14 };
+
+interface ActionBarProps {
+  "aria-label": string;
+  children: React.ReactNode;
+  "data-grid-popover"?: string;
   onOpenChange: (open: boolean) => void;
-};
+  open: boolean;
+}
 
 /**
- * A floating toolbar for bulk actions on a selection, pinned to the bottom center of the
- * viewport, above the chat bar. Render it only while there is a selection; Escape and `ActionBarClose` ask to close
- * it via `onOpenChange(false)`, which is where callers clear their selection.
+ * A floating toolbar for bulk actions on a selection, above the chat bar. `open` while there is a
+ * selection: it rises in, and sinks away with what it last said. Escape and `ActionBarClose` ask
+ * to close it via `onOpenChange(false)`, which is where callers clear their selection.
  */
-const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
+const ActionBar = ({ children, onOpenChange, open, ...props }: ActionBarProps) => {
   const isHydrated = useIsHydrated();
   const context = React.useMemo(() => ({ onOpenChange }), [onOpenChange]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the document's keydown listener: Escape asks to close the bar wherever focus is
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+      if (open && event.key === "Escape" && !event.defaultPrevented) {
         onOpenChange(false);
       }
     };
@@ -39,20 +49,39 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
     return () => {
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [onOpenChange]);
+  }, [onOpenChange, open]);
 
   if (!isHydrated) {
     return null;
   }
 
   return createPortal(
-    <ActionBarContext value={context}>
-      <ToolbarPrimitive.Root
-        data-slot="action-bar"
-        className="fixed bottom-[calc(var(--control)+2.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-(--pop-radius) bg-popover p-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-220 ease-enter animate-in fade-in-0 zoom-in-96 slide-in-from-bottom-4"
-        {...props}
-      />
-    </ActionBarContext>,
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion="user">
+        <ActionBarContext value={context}>
+          <AnimatePresence>
+            {open ? (
+              <ToolbarPrimitive.Root
+                key="bar"
+                data-slot="action-bar"
+                className="fixed bottom-[calc(var(--control)+2.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-(--pop-radius) bg-popover p-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop"
+                render={
+                  <m.div
+                    initial={AWAY}
+                    animate={{ filter: "blur(0px)", opacity: 1, scale: 1, y: 0 }}
+                    exit={{ ...AWAY, transition: LEAVE }}
+                    transition={ARRIVE}
+                  />
+                }
+                {...props}
+              >
+                {children}
+              </ToolbarPrimitive.Root>
+            ) : null}
+          </AnimatePresence>
+        </ActionBarContext>
+      </MotionConfig>
+    </LazyMotion>,
     document.body,
   );
 };

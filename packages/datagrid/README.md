@@ -19,8 +19,8 @@ globals:
 @import "@repo/datagrid/styles.css";
 ```
 
-Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
-`@repo/ui/components/sonner` somewhere on the page.
+Toasts (copy / paste / clear notices) need a `<Toaster />` from
+`@repo/ui/components/toast` somewhere on the page.
 
 ## Usage
 
@@ -243,7 +243,7 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
   survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
   action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
   the page) shows while rows are checked, and renders its children with their ids.
-- **Notices.** Copy/paste/clear status shows as a sonner toast. A paste reports the cells it
+- **Notices.** Copy/paste/clear status shows as a toast. A paste reports the cells it
   skipped (values a column can't take) and the cells that didn't fit (past the last row or
   column).
 

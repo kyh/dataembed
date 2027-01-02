@@ -1,9 +1,9 @@
 "use client";
 
 import { Progress } from "@repo/ui/components/progress";
+import { toast } from "@repo/ui/lib/toast";
 import { noop } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { toast } from "sonner";
 
 import { desktopBridge } from "#/lib/desktop-bridge.ts";
 import type { DesktopBridge, DesktopUpdateState } from "#/lib/desktop-bridge.ts";
@@ -26,14 +26,13 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
     },
   });
 
-  const lasting = { closeButton: true, duration: Number.POSITIVE_INFINITY, id: UPDATE_TOAST };
+  const lasting = { duration: Number.POSITIVE_INFINITY, id: UPDATE_TOAST };
 
   switch (state.status) {
     case "available": {
-      toast(`${siteConfig.name} ${state.version} is available`, {
+      toast.message(`${siteConfig.name} ${state.version} is available`, {
         ...lasting,
         action: offer("Download", bridge.downloadUpdate),
-        description: undefined,
       });
 
       return;
@@ -42,8 +41,6 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
     case "downloading": {
       toast.loading("Downloading the update", {
         ...lasting,
-        action: undefined,
-        closeButton: false,
         description: (
           <Progress
             aria-label="Downloading the update"
@@ -69,8 +66,6 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState) => {
     case "installing": {
       toast.loading(`Restarting to install ${siteConfig.name} ${state.version}`, {
         ...lasting,
-        action: undefined,
-        description: undefined,
       });
 
       return;

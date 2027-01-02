@@ -7,10 +7,10 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
 import { KeyRoundIcon } from "lucide-react";
 import { useId } from "react";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";

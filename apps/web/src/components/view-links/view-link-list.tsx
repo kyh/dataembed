@@ -8,10 +8,10 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CopyIcon, LinkIcon, LockIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";

@@ -5,11 +5,11 @@ import { pluralize } from "@repo/contract/text";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PlusIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { CopyButton } from "#/components/app/code-snippet.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

@@ -6,19 +6,21 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
+  CommandCollection,
   CommandEmpty,
   CommandGroup,
+  CommandGroupLabel,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@repo/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CheckIcon, ChevronsUpDownIcon, GlobeIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -37,6 +39,11 @@ const priceOf = ({ pricing }: AgentModel) =>
   pricing === null
     ? "No listed price"
     : `${usd.format(pricing.input)} in · ${usd.format(pricing.output)} out per million tokens`;
+
+interface ModelChoice {
+  id: string | null;
+  model: AgentModel;
+}
 
 const ModelOption = ({ chosen, model }: { chosen: boolean; model: AgentModel }) => (
   <>
@@ -88,6 +95,13 @@ const ModelPicker = ({
 
   const defaultModel = models.find(({ id }) => id === defaultId);
 
+  const groups = [
+    ...(defaultModel
+      ? [{ items: [{ id: null, model: defaultModel }], title: "The deployment's default" }]
+      : []),
+    { items: models.map((model) => ({ id: model.id, model })), title: "AI Gateway" },
+  ] satisfies { items: ModelChoice[]; title: string }[];
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -109,37 +123,33 @@ const ModelPicker = ({
         />
       </PopoverTrigger>
       <PopoverContent align="start" padding="none" className="w-(--anchor-width) min-w-80">
-        <Command>
+        <Command
+          label="Models"
+          groups={groups}
+          itemToStringValue={({ model }: ModelChoice) => `${model.name} ${model.id}`}
+        >
           <CommandInput placeholder="Search models…" />
+          <CommandEmpty>No model matches.</CommandEmpty>
           <CommandList>
-            <CommandEmpty>No model matches.</CommandEmpty>
-            {defaultModel ? (
-              <CommandGroup heading="The deployment's default">
-                <CommandItem
-                  value="default"
-                  keywords={[defaultModel.name, defaultModel.id]}
-                  onSelect={() => {
-                    choose(null);
-                  }}
-                >
-                  <ModelOption chosen={choice === null} model={defaultModel} />
-                </CommandItem>
+            {(group: (typeof groups)[number]) => (
+              <CommandGroup key={group.title} items={group.items}>
+                <CommandGroupLabel>{group.title}</CommandGroupLabel>
+                <CommandCollection>
+                  {(offered: ModelChoice) => (
+                    <CommandItem
+                      key={offered.id ?? "default"}
+                      value={offered}
+                      checked={choice === offered.id}
+                      onClick={() => {
+                        choose(offered.id);
+                      }}
+                    >
+                      <ModelOption chosen={choice === offered.id} model={offered.model} />
+                    </CommandItem>
+                  )}
+                </CommandCollection>
               </CommandGroup>
-            ) : null}
-            <CommandGroup heading="AI Gateway">
-              {models.map((model) => (
-                <CommandItem
-                  key={model.id}
-                  value={model.id}
-                  keywords={[model.name]}
-                  onSelect={() => {
-                    choose(model.id);
-                  }}
-                >
-                  <ModelOption chosen={choice === model.id} model={model} />
-                </CommandItem>
-              ))}
-            </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

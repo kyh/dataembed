@@ -8,13 +8,13 @@ import type { SqlAssistTask, SqlExplainResult } from "@repo/contract/sql/sql-sch
 import { sqlErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementAt, statementsOf } from "@repo/contract/sql/sql-statements";
+import { toast } from "@repo/ui/lib/toast";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { useAskCopilot } from "#/components/chat-bar/use-ask-copilot.ts";

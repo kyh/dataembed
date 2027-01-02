@@ -7,10 +7,10 @@ import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { toast } from "@repo/ui/lib/toast";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LaptopIcon, PlusIcon } from "lucide-react";
 import { useEffect } from "react";
-import { toast } from "sonner";
 
 import { pastedConnection } from "#/components/app/desktop-connection-link.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

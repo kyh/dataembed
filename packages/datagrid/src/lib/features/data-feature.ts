@@ -61,7 +61,7 @@ export interface TableOptions_DataGridData<TData extends RowData> {
     rowIds: string[],
     rows: TData[],
   ) => Promise<RowsDeleteOutcome> | RowsDeleteOutcome;
-  /** Status messages (copy, paste, …); `useDataGrid` shows them as sonner toasts. */
+  /** Status messages (copy, paste, …); `useDataGrid` shows them as toasts. */
   onNotice?: (notice: DataGridNotice) => void;
   /** Read-only grid: selection and copy still work. */
   readOnly?: boolean;

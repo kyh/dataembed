@@ -1,8 +1,8 @@
 "use client";
 
 import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

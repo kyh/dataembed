@@ -4,9 +4,9 @@ import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
 import type { ImportResult } from "@repo/contract/record/import-schema";
+import { toast } from "@repo/ui/lib/toast";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { orpc } from "./client.ts";
@@ -124,12 +124,6 @@ const heldCall = <TData>() => {
 
   return { call: async () => await call.promise, refuse: call.reject, resolve: call.resolve };
 };
-
-const toastsSince = (before: number) =>
-  toast
-    .getHistory()
-    .slice(before)
-    .flatMap((shown) => ("type" in shown ? [{ title: shown.title, type: shown.type }] : []));
 
 const refusedName = async () =>
   await Promise.reject(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
@@ -445,9 +439,9 @@ describe("a mutation's invalidations", () => {
     assert.equal(grid.fetches(), 1, "the record that went leaves the grid");
   });
 
-  test("a failure is a toast, unless the caller shows it", async () => {
+  test("a failure is a toast, unless the caller shows it", async (t) => {
     const queryClient = createQueryClient();
-    const before = toast.getHistory().length;
+    const shown = t.mock.method(toast, "error", () => "toast");
     const input = { name: "x", object: "deals", workspace };
     await assert.rejects(
       run(queryClient, orpc.views.create.mutationOptions({ mutationFn: refusedName }), input),
@@ -459,7 +453,10 @@ describe("a mutation's invalidations", () => {
         input,
       ),
     );
-    assert.deepEqual(toastsSince(before), [{ title: "Names can't be empty.", type: "error" }]);
+    assert.deepEqual(
+      shown.mock.calls.map((call) => call.arguments),
+      [["Names can't be empty."]],
+    );
   });
 });
 

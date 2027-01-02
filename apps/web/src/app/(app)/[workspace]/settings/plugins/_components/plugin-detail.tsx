@@ -5,10 +5,10 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/lib/toast";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { ErrorState } from "#/components/app/error-state.tsx";

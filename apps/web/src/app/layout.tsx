@@ -1,5 +1,5 @@
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
-import { Toaster } from "@repo/ui/components/sonner";
+import { Toaster } from "@repo/ui/components/toast";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, Inter } from "next/font/google";
@@ -76,7 +76,7 @@ const RootLayout = (props: LayoutProps<"/">) => (
       <ThemeProvider>
         <TooltipProvider>
           <ORPCReactProvider>{props.children}</ORPCReactProvider>
-          <Toaster mobileOffset={{ bottom: "5rem" }} />
+          <Toaster />
           <GlobalAlertDialog />
           <DesktopMenuListener />
           <DesktopUpdates />
