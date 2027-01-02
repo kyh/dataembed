@@ -78,10 +78,10 @@ describe("resolveLayout: defaults", () => {
   });
 
   test("an exclusive place's occupant is its first shown section; hiding it leaves none", () => {
-    assert.equal(placeOf(shell(EMPTY_LAYOUT_DOC).places, "beside").occupant, DOCK);
+    assert.equal(placeOf(shell(EMPTY_LAYOUT_DOC).places, "bar").occupant, DOCK);
     const hidden = shell(doc({ items: { [DOCK]: { hidden: true } } }));
-    assert.equal(placeOf(hidden.places, "beside").occupant, null);
-    assert.deepEqual(idsIn(hidden.places, "beside"), [DOCK]);
+    assert.equal(placeOf(hidden.places, "bar").occupant, null);
+    assert.deepEqual(idsIn(hidden.places, "bar"), [DOCK]);
     assert.deepEqual(idsIn(hidden.places, "sidebar"), [NAV_HOME, NAV_OBJECTS, NAV_SETTINGS]);
   });
 
@@ -89,25 +89,25 @@ describe("resolveLayout: defaults", () => {
     const early = section("a/early", {
       order: 10,
       rank: 5,
-      place: "beside",
+      place: "bar",
       title: "Early",
     });
 
     const unplaced = section("b/unplaced", {
       order: null,
       rank: 0,
-      place: "beside",
+      place: "bar",
       title: "B",
     });
 
     const tied = section("c/tied", {
       order: UNPLACED_ORDER,
       rank: 1,
-      place: "beside",
+      place: "bar",
       title: "C",
     });
 
-    const late = section("d/late", { order: 101, rank: 0, place: "beside", title: "Late" });
+    const late = section("d/late", { order: 101, rank: 0, place: "bar", title: "Late" });
     assert.deepEqual(
       [late, tied, unplaced, early].toSorted(byDefaultPlace).map(({ id }) => id),
       [early.id, unplaced.id, tied.id, late.id],
@@ -115,11 +115,11 @@ describe("resolveLayout: defaults", () => {
     const contributions = [...SHELL_SECTIONS, early];
 
     const [first] = contributions
-      .filter((contribution) => contribution.default.place === "beside")
+      .filter((contribution) => contribution.default.place === "bar")
       .toSorted(byDefaultPlace);
 
     const { places } = resolve({ contributions, surface: "shell" });
-    assert.equal(placeOf(places, "beside").occupant, early.id);
+    assert.equal(placeOf(places, "bar").occupant, early.id);
     assert.equal(first?.id, early.id);
   });
 });
@@ -262,7 +262,7 @@ describe("resolveLayout: diagnostics", () => {
       dock.diagnostics.map(({ code }) => code),
       ["WRONG_PLACE"],
     );
-    assert.equal(placeOf(dock.places, "beside").occupant, DOCK);
+    assert.equal(placeOf(dock.places, "bar").occupant, DOCK);
   });
 
   test("options that fail their schema fall back to the layer below's", () => {

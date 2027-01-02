@@ -64,7 +64,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([SPEC_PANEL, FRAME_PANEL])), []);
   });
 
-  test("is named ws-, holds up to 10 panels with unique ids, and nothing beside", () => {
+  test("is named ws-, holds up to 10 panels with unique ids, and nothing in the chat bar", () => {
     assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
     assert.equal(issuesOf(manifestOf([])).length, 1);
 
@@ -77,7 +77,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
       "panels.1.id: Ids are unique across panels, pages, themes, actions, skills and profiles: board is used twice",
     ]);
-    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "beside" }])), []);
+    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, place: "bar" }])), []);
   });
 
   test("may hold only themes, only instructions or only skills, but not nothing", () => {

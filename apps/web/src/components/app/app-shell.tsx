@@ -8,7 +8,8 @@ import { MenuIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
+import { useChatBar } from "#/components/chat-bar/chat-bar-provider.tsx";
+import { ChatBar, ChatBarSkeleton } from "#/components/chat-bar/chat-bar.tsx";
 import { LayoutEditorProvider, useLayoutEditor } from "#/components/layout/layout-editor.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { siteConfig } from "#/lib/site-config.ts";
@@ -23,7 +24,7 @@ import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
 
 const CARD =
-  "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:mb-2 md:rounded-card md:shadow-(--edge)";
+  "relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:rounded-card md:shadow-(--edge)";
 
 const SIDEBAR_FRAME = "flex h-dvh overflow-hidden bg-background md:bg-shell-frame";
 
@@ -35,6 +36,7 @@ export const AppShellSkeleton = () => (
       <div className="flex min-h-0 flex-1">
         <div className={CARD} />
       </div>
+      <ChatBarSkeleton />
     </div>
   </div>
 );
@@ -62,7 +64,6 @@ const ShellEditor = ({ children }: { children: ReactNode }) => {
 };
 
 interface AppShellProps {
-  beside: ReactNode;
   children: ReactNode;
   /** What opens over the page: the record sheet's slot. */
   modal: ReactNode;
@@ -80,14 +81,14 @@ const PhoneBar = ({ onMenu }: { onMenu: () => void }) => (
       <span className="truncate">{siteConfig.name}</span>
     </span>
     <SearchIconButton />
-    <BesideToggle />
   </div>
 );
 
-const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
+const AppFrame = ({ children, modal, user }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const { display } = useSidebar();
+  const bar = useChatBar();
 
   const closeMenu = () => {
     setMenuOpen(false);
@@ -95,6 +96,10 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
 
   const openMenu = () => {
     setMenuOpen(true);
+  };
+
+  const foldBar = () => {
+    bar?.setSize("folded");
   };
 
   const page = <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>;
@@ -122,6 +127,7 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
           <div className="flex min-h-0 flex-1">
             <div
               ref={setSurface}
+              onClickCapture={foldBar}
               className={cn(
                 CARD,
                 "transition-[margin-left] duration-250 ease-standard",
@@ -131,12 +137,16 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
               <PhoneBar onMenu={openMenu} />
               {page}
             </div>
-            {beside}
           </div>
+          <ChatBar />
         </div>
         {sheet}
       </div>
-      <PageSurfaceContext value={surface}>{modal}</PageSurfaceContext>
+      <PageSurfaceContext value={surface}>
+        <div className="contents" onClickCapture={foldBar}>
+          {modal}
+        </div>
+      </PageSurfaceContext>
       <CommandMenu />
     </CommandMenuProvider>
   );
@@ -145,8 +155,9 @@ const AppFrame = ({ beside, children, modal, user }: AppShellProps) => {
 /**
  * The window, under the shell's one editor (Customize): the rail and the sidebar its button opens
  * on the window, their height; beside them the open pages' tabs, and under those the page as a
- * card. What's beside the page is a card of its own. Below `md` it goes to a top bar, and the rail
- * and sidebar to a sheet.
+ * card. The chat bar keeps a strip of its own under the page, so it covers nothing until its
+ * conversation opens; pressing the page folds that again. Below `md` the page goes under a top bar,
+ * and the rail and sidebar to a sheet.
  */
 export const AppShell = (props: AppShellProps) => (
   <ShellEditor>

@@ -10,6 +10,10 @@ export const SHORTCUTS = defineAppHotkeys({
     hotkey: "Mod+K",
     meta: { group: "Anywhere", name: "Search records, pages and actions" },
   },
+  chatBar: {
+    hotkey: "Mod+J",
+    meta: { group: "Anywhere", name: "Open or fold the chat bar's conversation" },
+  },
   closeQueryTab: {
     hotkey: "Alt+W",
     meta: { group: "SQL console", name: "Close the query tab" },
@@ -42,5 +46,4 @@ export const SHORTCUTS = defineAppHotkeys({
     hotkey: "Alt+\\",
     meta: { group: "SQL console", name: "Ask AI to suggest what comes next (in the editor)" },
   },
-  beside: { hotkey: "Mod+J", meta: { group: "Anywhere", name: "Open or close the copilot" } },
 });

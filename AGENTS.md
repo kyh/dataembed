@@ -69,7 +69,7 @@ quietly undo, with its reason. Changing one is the owner's call: say so before y
 Prose, TSDoc, UI copy, code, the database and tool names use the product's words
 ([glossary](docs/internals/glossary.md)): a **data source** is a connected Postgres; an **object**
 is a table as we show it, a **field** a column, a **record** a row; an **agent** acts over MCP,
-the **copilot** is the panel, a **thread** one conversation, a **job** AI work that runs on its
+the **copilot** is the panel in the **chat bar**, a **thread** one conversation, a **job** AI work that runs on its
 own, an **approval** a held irreversible call. A library's noun stays in its wiring: better-auth's
 organization is our workspace. A file that imports the `Field` type imports
 `@repo/ui/components/field`'s `Field` primitive as `FormField`.

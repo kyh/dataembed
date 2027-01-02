@@ -16,7 +16,7 @@ const DEFAULT_PLACEHOLDER = "Ask anything";
 
 /**
  * The `ask` node: a box whose question, or a prompt picked under it, opens a new copilot thread
- * beside the page with it in the box. Nothing is sent until the viewer sends it there.
+ * in the chat bar with it in the box. Nothing is sent until the viewer sends it there.
  */
 export const SpecAsk = ({ node }: { node: UiNodeOf<"ask"> }) => {
   const { askCopilot } = useHost();

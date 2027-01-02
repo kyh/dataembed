@@ -28,7 +28,7 @@ const PLACE_PRESENTATION = {
   home: "titled",
   "record.side": "titled",
   "record.tabs": "tabs",
-  beside: "bare",
+  bar: "bare",
   rail: "bare",
   sidebar: "bare",
 } as const satisfies Record<PlaceId, "bare" | "tabs" | "titled">;

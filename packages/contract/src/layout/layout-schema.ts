@@ -116,7 +116,7 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the rail, the sidebars, the column beside the page, and the theme; home: the home page; record: an object's record page (give object)",
+  "shell: the rail, the sidebars, the chat bar, and the theme; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema

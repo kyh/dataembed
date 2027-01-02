@@ -3,14 +3,22 @@
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { useHost, usePageContext } from "@repo/plugin-sdk/app";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@repo/ui/components/input-group";
+import type { BarSize } from "@repo/plugin-sdk/contributions/panels";
+import { Button } from "@repo/ui/components/button";
+import { InputGroup, InputGroupTextarea } from "@repo/ui/components/input-group";
+import { Kbd } from "@repo/ui/components/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpIcon, AtSignIcon, SquareIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  AtSignIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  MessageSquareIcon,
+  PlusIcon,
+  SquareIcon,
+} from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 
@@ -29,6 +37,77 @@ export type ComposerStatus =
 
 export const acceptsSend = (status: ComposerStatus) =>
   status.kind === "ready" || (status.kind === "running" && !status.sending);
+
+export interface BarSizeProps {
+  onSizeChange: (size: BarSize) => void;
+  size: BarSize;
+}
+
+const BarButton = ({
+  children,
+  label,
+  onClick,
+  shortcut,
+}: {
+  children: ReactNode;
+  label: string;
+  onClick: () => void;
+  shortcut?: string;
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />
+      }
+    >
+      {children}
+    </TooltipTrigger>
+    <TooltipContent side="top">
+      {label}
+      {shortcut === undefined ? null : <Kbd>{shortcut}</Kbd>}
+    </TooltipContent>
+  </Tooltip>
+);
+
+const SizeButtons = ({ onNew, onSizeChange, size }: BarSizeProps & { onNew?: () => void }) => {
+  const hint = useHotkeyLabel("Mod+J");
+  const folded = size === "folded";
+
+  return (
+    <>
+      {folded && onNew ? (
+        <BarButton
+          label="New thread"
+          onClick={() => {
+            onNew();
+            onSizeChange("full");
+          }}
+        >
+          <PlusIcon />
+        </BarButton>
+      ) : null}
+      {size === "peek" ? (
+        <BarButton
+          label="Show the whole conversation"
+          onClick={() => {
+            onSizeChange("full");
+          }}
+        >
+          <ChevronUpIcon />
+        </BarButton>
+      ) : null}
+      <BarButton
+        label={folded ? "Open the conversation" : "Fold the conversation"}
+        shortcut={hint}
+        onClick={() => {
+          onSizeChange(folded ? "full" : "folded");
+        }}
+      >
+        {folded ? <MessageSquareIcon /> : <ChevronDownIcon />}
+      </BarButton>
+    </>
+  );
+};
 
 const ContextChip = ({ context }: { context: PageContext }) => {
   const { orpc, slug } = useHost();
@@ -55,8 +134,8 @@ const ContextChip = ({ context }: { context: PageContext }) => {
   );
 };
 
-interface CopilotComposerProps {
-  /** Beside the page chip: what else the next message goes with, such as a new thread's profile. */
+interface CopilotComposerProps extends BarSizeProps {
+  /** After the page chip: what else the next message goes with, such as a new thread's profile. */
   addon?: ReactNode;
   /** What the box starts with: a message the copilot was asked, for the person to send. */
   draft?: string;
@@ -64,14 +143,31 @@ interface CopilotComposerProps {
   /** With what the page shows as the message is sent: the copilot reads it for that turn. */
   onSend: (message: string, context: JsonObject) => void;
   status: ComposerStatus;
+  /** The thread a message continues, or none for a new one: folded, only the box can say which. */
+  thread?: { onNew: () => void; title: string };
 }
+
+const placeholderOf = ({
+  size,
+  status,
+  thread,
+}: Pick<CopilotComposerProps, "size" | "status" | "thread">) => {
+  if (status.kind === "off") {
+    return status.reason;
+  }
+
+  return thread && size === "folded" ? `Continue: ${thread.title}` : "Ask for anything";
+};
 
 export const CopilotComposer = ({
   addon,
   draft = "",
   inputRef,
   onSend,
+  onSizeChange,
+  size,
   status,
+  thread,
 }: CopilotComposerProps) => {
   const context = usePageContext();
   const [value, setValue] = useState(draft);
@@ -94,55 +190,52 @@ export const CopilotComposer = ({
 
   return (
     <form
+      className="shrink-0"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <InputGroup data-disabled={off} className="rounded-[12px] border-border bg-background">
+      {size === "folded" ? null : (
+        <div className="flex items-center gap-1.5 px-3 pt-2 empty:hidden">
+          <ContextChip context={context} />
+          {addon}
+        </div>
+      )}
+      <InputGroup variant="bare" data-disabled={off} className="items-end gap-1 p-2">
         <InputGroupTextarea
           ref={inputRef}
           aria-label="Message the copilot"
-          autoFocus
+          autoFocus={size !== "folded"}
           value={value}
           disabled={off}
-          placeholder={off ? status.reason : "Ask about your workspace…"}
+          placeholder={placeholderOf({ size, status, thread })}
           rows={1}
           onChange={(event) => {
             setValue(event.target.value);
           }}
           onKeyDown={onKeyDown}
-          className="max-h-48 min-h-11 px-3 disabled:cursor-not-allowed"
+          className="max-h-40 min-h-(--control) placeholder:truncate px-2 py-1 touch:py-2"
         />
-        <InputGroupAddon align="block-end" className="pr-2">
-          {addon}
-          <ContextChip context={context} />
-          {status.kind === "running" ? (
-            <InputGroupButton
-              size="icon-sm"
-              variant="secondary"
-              aria-label={status.stopping ? "Stopping" : "Stop"}
-              className="ml-auto size-7 rounded-md touch:size-9"
-              loading={status.stopping}
-              onClick={() => {
-                status.onStop();
-              }}
-            >
-              <SquareIcon className="size-3 fill-current" />
-            </InputGroupButton>
-          ) : (
-            <InputGroupButton
-              type="submit"
-              size="icon-sm"
-              variant="default"
-              aria-label="Send"
-              className="ml-auto size-7 rounded-md touch:size-9"
-              disabled={!canSend}
-            >
-              <ArrowUpIcon />
-            </InputGroupButton>
-          )}
-        </InputGroupAddon>
+        <SizeButtons onNew={thread?.onNew} size={size} onSizeChange={onSizeChange} />
+        {status.kind === "running" ? (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="secondary"
+            aria-label={status.stopping ? "Stopping" : "Stop"}
+            loading={status.stopping}
+            onClick={() => {
+              status.onStop();
+            }}
+          >
+            <SquareIcon className="size-3 fill-current" />
+          </Button>
+        ) : (
+          <Button type="submit" size="icon-sm" aria-label="Send" disabled={!canSend}>
+            <ArrowUpIcon />
+          </Button>
+        )}
       </InputGroup>
     </form>
   );

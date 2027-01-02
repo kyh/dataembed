@@ -59,7 +59,7 @@ export const SHELL_SECTIONS = [
   section(NAV_HOME, { order: 10, rank: 4, place: "sidebar", title: "Home" }),
   section(NAV_OBJECTS, { order: 20, rank: 4, place: "sidebar", title: "Objects" }),
   section(NAV_SETTINGS, { order: 30, rank: 4, place: "sidebar", title: "Settings" }),
-  section(DOCK, { order: 10, rank: 9, place: "beside", title: "Copilot" }),
+  section(DOCK, { order: 10, rank: 9, place: "bar", title: "Copilot" }),
 ];
 
 const fieldsOptions = z.strictObject({ fields: z.array(z.string()).default([]) });

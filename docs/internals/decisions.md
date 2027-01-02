@@ -4,7 +4,7 @@ Each is a choice a change could quietly undo, then why it stands. Changing one i
 the owner: say so before you do. How each works is in [overview.md](./overview.md); the words are
 the [glossary](./glossary.md)'s.
 
-## Direction (owner, 19, 22 and 25 Dec 2026)
+## Direction (owner, 19 Dec 2026 to 1 Jan 2027)
 
 - **Malleable software on your own data**, as an editor is on your own code. Each person gets a UI
   that helps them work, and shapes it with the agent. The first users are ops and support teams
@@ -38,6 +38,13 @@ the [glossary](./glossary.md)'s.
 - **Power concepts are changed by asking the agent** (profiles, skills, instructions), as herdr's
   agent edits its config; Settings lists them with Reset and Remove. Allowances and MCP servers
   keep their forms: an agent can't widen its own access, so those tools are excluded.
+- **The chat bar is the base of the app** (1 Jan 2027): one bar at the bottom center of every page,
+  always there, and what's behind it changes with what the person wants. It replaces the copilot's
+  side panel. Being built, in this order: the bar, over today's layout; then the start.
+- **Data and view are picked apart** (1 Jan 2027): connect a database or a demo, then pick a view on
+  top of it, and change either later without the other. A view that doesn't fit the data isn't
+  shown, with no note on what it needs. The rail, sidebars and tabs stay, as one of the views: an
+  SQL editor.
 - **Cloud first.** Multiplayer, background agents, automations and approvals need a server. A
   database only a tailnet reaches is a local source behind a bridge, best on an always-on machine
   in that network; statements aren't routed through each viewer's own computer.

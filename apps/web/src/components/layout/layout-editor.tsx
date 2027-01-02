@@ -283,7 +283,7 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
         event.key === "Escape" &&
         !event.defaultPrevented &&
         !target?.closest(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-beside]',
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-chat-bar]',
         )
       ) {
         onEscape();

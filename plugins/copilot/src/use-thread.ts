@@ -6,17 +6,24 @@ import { failureOf } from "@repo/contract/failure";
 import type { ThreadStreamEvent } from "@repo/contract/thread/thread-event-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
-import { useMutation } from "@tanstack/react-query";
+import { noop, useMutation } from "@tanstack/react-query";
 import { useEffect, useReducer } from "react";
 
 import { followFinishedCalls } from "./copilot-writes.ts";
 import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state.ts";
 import type { Outgoing, SentMessage } from "./thread-state.ts";
 
-export const useThread = (threadId: string, first: SentMessage | null) => {
+/** `open`: the conversation shows. Folded, the thread is followed only while a message or turn is on its way. */
+export const useThread = (threadId: string, first: SentMessage | null, open: boolean) => {
   const { applyAgentCalls, navigate, orpc, slug } = useHost();
   const [state, dispatch] = useReducer(threadReducer, first, threadStartedWith);
   const [attempt, reconnect] = useReducer((count: number) => count + 1, 0);
+
+  const followed =
+    open ||
+    state.turn.kind === "running" ||
+    state.turn.kind === "stopping" ||
+    state.outbox.some((outgoing) => outgoing.kind !== "failed");
 
   const sending = useMutation(
     orpc.threads.sendMessage.mutationOptions<string>({
@@ -36,8 +43,12 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     }),
   );
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread shows, aborted when it goes, another takes its place or it reconnects
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread is followed, aborted when it goes, another takes its place or it reconnects
   useEffect(() => {
+    if (!followed) {
+      return noop;
+    }
+
     const connection = new AbortController();
 
     const live =
@@ -96,7 +107,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       connection.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new attempt (Try again, or a stream the server closed) opens the stream again
-  }, [applyAgentCalls, attempt, navigate, orpc, slug, threadId]);
+  }, [applyAgentCalls, attempt, followed, navigate, orpc, slug, threadId]);
 
   const deliver = (text: string, context: JsonObject) => {
     sending.mutate({ context, message: text, threadId, workspace: slug });

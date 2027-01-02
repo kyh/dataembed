@@ -19,6 +19,7 @@ const inputGroupVariants = cva(
     },
     variants: {
       variant: {
+        bare: "",
         command: "h-12 *:data-[slot=input-group-addon]:pl-3.5",
         default: `h-(--field-height) rounded-md bg-field ${FIELD_EDGE}`,
         prominent: `h-11 rounded-xl bg-card ${FIELD_EDGE}`,

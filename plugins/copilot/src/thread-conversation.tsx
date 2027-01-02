@@ -19,8 +19,9 @@ import { Trace } from "@repo/ui/components/trace";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
+import { ConversationArea } from "./conversation-area.tsx";
 import { acceptsSend, CopilotComposer } from "./copilot-composer.tsx";
-import type { ComposerStatus } from "./copilot-composer.tsx";
+import type { BarSizeProps, ComposerStatus } from "./copilot-composer.tsx";
 import { CopilotError } from "./copilot-error.tsx";
 import { CopilotMarkdown } from "./copilot-markdown.tsx";
 import { PersonMessage } from "./person-message.tsx";
@@ -210,18 +211,33 @@ const OutgoingBubble = ({
   }
 };
 
-interface ThreadConversationProps {
+interface ThreadConversationProps extends BarSizeProps {
   composerRef: Ref<HTMLTextAreaElement>;
   /** The message the thread was just started with, or null for one opened later. */
   first: SentMessage | null;
+  list: ReactNode;
   onNew: () => void;
   /** The person sent a message here, a new one or a failed one again. */
   onSend: () => void;
   thread: Thread;
 }
 
-const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConversationProps) => {
-  const { resend, retry, send, sending, state, stop } = useThread(thread.id, first);
+const Conversation = ({
+  composerRef,
+  first,
+  list,
+  onNew,
+  onSend,
+  onSizeChange,
+  size,
+  thread,
+}: ThreadConversationProps) => {
+  const { resend, retry, send, sending, state, stop } = useThread(
+    thread.id,
+    first,
+    size !== "folded",
+  );
+
   const { scrollToEnd } = useMessageScroller();
   const phase = threadPhase(state, thread.spent);
   const status = composerStatus(phase, sending, stop);
@@ -230,6 +246,7 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
   const sendMessage = (message: string, context: JsonObject) => {
     scrollToEnd();
     send(message, context);
+    onSizeChange(size === "folded" ? "peek" : size);
     onSend();
   };
 
@@ -240,53 +257,60 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <MessageScroller className="flex-1">
-        <MessageScrollerViewport>
-          <MessageScrollerContent
-            aria-busy={
-              phase.kind === "opening" || phase.kind === "working" || phase.kind === "stopping"
-            }
-            className="gap-5 px-3 py-4"
-          >
-            {blocks.map((block) => {
-              const id = block.kind === "message" ? block.item.id : block.id;
+    <div className="flex min-h-0 flex-col">
+      <ConversationArea list={list} size={size}>
+        <MessageScroller className="flex-1">
+          <MessageScrollerViewport>
+            <MessageScrollerContent
+              aria-busy={
+                phase.kind === "opening" || phase.kind === "working" || phase.kind === "stopping"
+              }
+              className="gap-5 px-3 py-4"
+            >
+              {blocks.map((block) => {
+                const id = block.kind === "message" ? block.item.id : block.id;
 
-              return (
-                <MessageScrollerItem key={id} messageId={id}>
-                  {block.kind === "message" ? (
-                    <ThreadMessage item={block.item} />
-                  ) : (
-                    <Trace>
-                      {block.calls.map((call) => (
-                        <CallBlock key={call.id} call={call} />
-                      ))}
-                    </Trace>
-                  )}
-                </MessageScrollerItem>
-              );
-            })}
-            {state.outbox.map((outgoing) => (
-              <OutgoingBubble
-                key={outgoing.key}
-                outgoing={outgoing}
-                onResend={
-                  outgoing.kind === "failed" && acceptsSend(status)
-                    ? () => {
-                        resendMessage(outgoing);
-                      }
-                    : null
-                }
-              />
-            ))}
-            <PhaseFooter phase={phase} onNew={onNew} onRetry={retry} />
-          </MessageScrollerContent>
-        </MessageScrollerViewport>
-        <MessageScrollerButton />
-      </MessageScroller>
-      <div className="shrink-0 p-3 pt-0">
-        <CopilotComposer inputRef={composerRef} onSend={sendMessage} status={status} />
-      </div>
+                return (
+                  <MessageScrollerItem key={id} messageId={id}>
+                    {block.kind === "message" ? (
+                      <ThreadMessage item={block.item} />
+                    ) : (
+                      <Trace>
+                        {block.calls.map((call) => (
+                          <CallBlock key={call.id} call={call} />
+                        ))}
+                      </Trace>
+                    )}
+                  </MessageScrollerItem>
+                );
+              })}
+              {state.outbox.map((outgoing) => (
+                <OutgoingBubble
+                  key={outgoing.key}
+                  outgoing={outgoing}
+                  onResend={
+                    outgoing.kind === "failed" && acceptsSend(status)
+                      ? () => {
+                          resendMessage(outgoing);
+                        }
+                      : null
+                  }
+                />
+              ))}
+              <PhaseFooter phase={phase} onNew={onNew} onRetry={retry} />
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </ConversationArea>
+      <CopilotComposer
+        inputRef={composerRef}
+        size={size}
+        status={status}
+        onSend={sendMessage}
+        onSizeChange={onSizeChange}
+        thread={{ onNew, title: thread.title }}
+      />
     </div>
   );
 };

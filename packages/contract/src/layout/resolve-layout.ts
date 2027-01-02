@@ -47,7 +47,7 @@ export const UNPLACED_ORDER = 100;
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
-  shell: "the rail, the sidebars and the column beside the page",
+  shell: "the rail, the sidebars and the chat bar",
 };
 
 const defaultOrderOf = (contribution: LayoutContributionSummary) =>

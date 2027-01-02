@@ -19,7 +19,7 @@ type ActionBarProps = ToolbarPrimitive.Root.Props & {
 
 /**
  * A floating toolbar for bulk actions on a selection, pinned to the bottom center of the
- * viewport. Render it only while there is a selection; Escape and `ActionBarClose` ask to close
+ * viewport, above the chat bar. Render it only while there is a selection; Escape and `ActionBarClose` ask to close
  * it via `onOpenChange(false)`, which is where callers clear their selection.
  */
 const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
@@ -49,7 +49,7 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
     <ActionBarContext value={context}>
       <ToolbarPrimitive.Root
         data-slot="action-bar"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-(--pop-radius) bg-popover p-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-220 ease-enter animate-in fade-in-0 zoom-in-96 slide-in-from-bottom-4"
+        className="fixed bottom-[calc(var(--control)+2.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-(--pop-radius) bg-popover p-1.5 text-(length:--ui-text) text-popover-foreground shadow-pop duration-220 ease-enter animate-in fade-in-0 zoom-in-96 slide-in-from-bottom-4"
         {...props}
       />
     </ActionBarContext>,

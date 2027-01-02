@@ -264,7 +264,7 @@ const askNodeSchema = z
     type: z.literal("ask"),
   })
   .describe(
-    "A box that asks the copilot: what the viewer types, or a prompt they pick, opens a new thread beside the page with it in its box, for them to send",
+    "A box that asks the copilot: what the viewer types, or a prompt they pick, opens a new thread in the chat bar with it in its box, for them to send",
   );
 
 const separatorNodeSchema = z

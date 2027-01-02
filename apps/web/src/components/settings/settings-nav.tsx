@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWaitingApprovals } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
@@ -15,8 +16,9 @@ const TAB_CLASS_NAME =
 
 const WaitingApprovals = () => {
   const waiting = useWaitingApprovals();
+  const hydrated = useIsHydrated();
 
-  return waiting > 0 ? (
+  return hydrated && waiting > 0 ? (
     <Badge size="count">
       {waiting}
       <span className="sr-only"> waiting for approval</span>

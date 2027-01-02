@@ -35,16 +35,23 @@ export interface RecordPlaceContext {
   save: (field: Field, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
+/**
+ * How much of the chat bar shows: `folded` the row people type in, `peek` the end of the
+ * conversation above it, `full` the conversation with its header.
+ */
+export type BarSize = "folded" | "full" | "peek";
+
 /** A section may move only between additive places of one surface, so a moved section's context type never changes. */
 export interface PlaceContexts {
   home: object;
   "record.side": RecordPlaceContext;
   "record.tabs": RecordPlaceContext;
-  beside: {
-    /** What `askCopilot` put in a new thread's box, or null; each ask mounts the dock afresh. */
+  bar: {
+    /** What `askCopilot` put in a new thread's box, or null; each ask mounts the panel afresh. */
     asked: string | null;
-    /** The dock closes itself through this (the host's beside store). */
-    close: () => void;
+    /** The host folds it too, when the page is pressed or by the shortcut. */
+    onSizeChange: (size: BarSize) => void;
+    size: BarSize;
   };
   rail: object;
   sidebar: object;

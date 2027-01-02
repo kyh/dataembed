@@ -125,7 +125,7 @@ describe("docs tables from the contract", () => {
     }
 
     const shows = (place: string) => rows.find((cells) => cells[0]?.text === place)?.[4]?.text;
-    assert.equal(shows("beside"), "Its first shown section");
+    assert.equal(shows("bar"), "Its first shown section");
     assert.equal(shows("record.tabs"), "Every shown section");
   });
 
@@ -179,7 +179,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
     assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
     assert.match(markdown, /\| `workspaces\.create` \| /u);
-    assert.match(markdown, /\| `beside` \| `shell` \| /u);
+    assert.match(markdown, /\| `bar` \| `shell` \| /u);
     assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?, open\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });

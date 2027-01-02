@@ -3,7 +3,7 @@
 import { TriangleAlertIcon } from "lucide-react";
 
 export const CopilotWelcome = ({ unavailable }: { unavailable: string | null }) => (
-  <div className="flex flex-1 flex-col justify-end gap-5 px-3 py-6">
+  <div className="flex flex-1 flex-col justify-end gap-5 px-3 py-4">
     <div className="flex flex-col gap-1.5">
       <h2 className="text-title font-[560]">Ask about your workspace</h2>
       <p className="text-sm text-muted-foreground">

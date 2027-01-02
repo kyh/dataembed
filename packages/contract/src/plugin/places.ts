@@ -36,12 +36,12 @@ export const PLACES = {
     surface: "record",
     title: "Record tabs",
   },
-  beside: {
+  bar: {
     cardinality: "exclusive",
     description:
-      "The panel docked on the right of every page, opened from the title bar (⌘J): the first shown section; hide it to have none.",
+      "The chat bar at the bottom center of every page, its conversation opening over the page (⌘J): the first shown section; hide it to have only search.",
     surface: "shell",
-    title: "Beside",
+    title: "Bar",
   },
   rail: {
     cardinality: "additive",
@@ -65,7 +65,7 @@ export type PlaceId = keyof typeof PLACES;
 export const PLACE_IDS = [
   "rail",
   "sidebar",
-  "beside",
+  "bar",
   "home",
   "record.side",
   "record.tabs",

@@ -31,24 +31,23 @@ export const SidebarSectionsSkeleton = () => (
   </div>
 );
 
-const besideCandidates = (layout: Layout) =>
+const barCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
-      (contribution) =>
-        contribution.default.place === "beside" && contribution.state === "available",
+      (contribution) => contribution.default.place === "bar" && contribution.state === "available",
     )
     .toSorted(byDefaultPlace);
 
-const BesideSwitch = () => {
+const BarSwitch = () => {
   const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
-  const [first] = besideCandidates(layout);
+  const [first] = barCandidates(layout);
 
   if (mode.kind !== "editing" || !first) {
     return null;
   }
 
-  const beside = layout.places.find((place) => place.place === "beside");
+  const bar = layout.places.find((place) => place.place === "bar");
 
   return (
     <div className="mt-4 px-2">
@@ -56,7 +55,7 @@ const BesideSwitch = () => {
         <Switch
           id={id}
           size="sm"
-          checked={(beside?.occupant ?? null) !== null}
+          checked={(bar?.occupant ?? null) !== null}
           onCheckedChange={(checked) => {
             if (checked) {
               dispatch({ op: { id: first.id, op: "show" }, type: "op" });
@@ -64,7 +63,7 @@ const BesideSwitch = () => {
               return;
             }
 
-            for (const section of beside?.sections ?? []) {
+            for (const section of bar?.sections ?? []) {
               if (section.hiddenBy === null) {
                 dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
               }
@@ -72,14 +71,14 @@ const BesideSwitch = () => {
           }}
         />
         <FieldLabel htmlFor={id} variant="option">
-          Show the column beside the page
+          Ask the copilot from the bar
         </FieldLabel>
       </Field>
     </div>
   );
 };
 
-/** The rail, the sidebars and beside as Customize edits them, in place of the sidebar. */
+/** The rail, the sidebars and the chat bar as Customize edits them, in place of the sidebar. */
 export const SidebarEditor = () => (
   <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-2">
     <LayoutEditorToolbar />
@@ -88,6 +87,6 @@ export const SidebarEditor = () => (
     </div>
     <LayoutPlace place="rail" context={{}} />
     <LayoutPlace place="sidebar" context={{}} />
-    <BesideSwitch />
+    <BarSwitch />
   </div>
 );
