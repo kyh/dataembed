@@ -101,7 +101,7 @@ export const TryDemoMenu = ({
         render={<Button variant="secondary" size={size} loading={connect.isPending} />}
       >
         Try a demo
-        <ChevronDownIcon />
+        <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         {demos.map((demo) => (

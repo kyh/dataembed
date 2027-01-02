@@ -5,7 +5,7 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const buttonClasses = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-(--control-radius) text-(length:--ui-text) font-medium whitespace-nowrap transition-[background-color,color,box-shadow,scale,opacity] duration-140 ease-enter outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-97 disabled:pointer-events-none disabled:opacity-40 data-disabled:pointer-events-none data-disabled:opacity-40 aria-invalid:shadow-(--edge-invalid) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-(--control-radius) text-(length:--ui-text) font-medium whitespace-nowrap transition-[background-color,color,box-shadow,scale,opacity] duration-140 ease-enter outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-97 disabled:pointer-events-none disabled:opacity-40 data-disabled:pointer-events-none data-disabled:opacity-40 aria-invalid:shadow-(--edge-invalid) [--icon:--spacing(4)] [--pad-icon:min(--spacing(2.5),calc((var(--h)-var(--icon))/2))] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
   {
     compoundVariants: [
       {
@@ -35,7 +35,7 @@ const buttonClasses = cva(
       },
       size: {
         default:
-          "h-(--control) gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+          "h-(--h) gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-(--pad-icon) has-data-[icon=inline-start]:pl-(--pad-icon) [--h:var(--control)]",
         icon: "size-(--control) active:scale-94",
         "icon-2xs":
           "size-5 rounded-sm after:absolute after:top-1/2 after:left-1/2 after:size-6 after:-translate-1/2 active:scale-94 [&_svg:not([class*='size-'])]:size-3.5",
@@ -46,12 +46,12 @@ const buttonClasses = cva(
         "inline-sm": "gap-1.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-10 gap-1.5 px-3",
         pill: "h-7 gap-1.5 rounded-full px-2.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-7 gap-1.5 px-2.5 touch:h-(--control) has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-(--h) gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-(--pad-icon) has-data-[icon=inline-start]:pl-(--pad-icon) [--h:--spacing(7)] [--icon:--spacing(3.5)] touch:[--h:var(--control)]",
         "sm-flush": "h-7 gap-1.5 touch:h-(--control) [&_svg:not([class*='size-'])]:size-3.5",
         "sm-to-icon":
-          "h-7 gap-1.5 px-2.5 touch:h-(--control) max-sm:w-(--control) max-sm:px-0 [&_svg:not([class*='size-'])]:size-3.5",
+          "h-(--h) gap-1.5 px-2.5 max-sm:w-(--control) max-sm:px-0 sm:has-data-[icon=inline-start]:pl-(--pad-icon) [--h:--spacing(7)] [--icon:--spacing(3.5)] touch:[--h:var(--control)]",
         tag: "gap-1 rounded-md px-1.5 py-0.5 text-xs font-normal",
-        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        xs: "h-(--h) gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-(--pad-icon) has-data-[icon=inline-start]:pl-(--pad-icon) [--h:--spacing(6)] [--icon:--spacing(3.5)]",
       },
       variant: {
         default:

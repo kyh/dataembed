@@ -161,7 +161,7 @@ export const ApiKeyList = ({ origin }: { origin: string }) => {
             setCreating(true);
           }}
         >
-          <PlusIcon />
+          <PlusIcon data-icon="inline-start" />
           Create API key
         </Button>
       </div>

@@ -41,7 +41,7 @@ const SharedTable = ({ shown }: { shown: Extract<SharedView, { kind: "open" }> }
     {shown.rows.length === 0 ? (
       <p className="raised p-8 text-center text-sm text-muted-foreground">No records to show.</p>
     ) : (
-      <div className="overflow-x-auto raised">
+      <div className="scroll-cue-x overflow-x-auto raised">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left">
             <tr>

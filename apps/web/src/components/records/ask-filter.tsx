@@ -84,7 +84,7 @@ export const AskFilter = ({ flush, objectId, viewId }: AskFilterProps) => {
           loading={ask.isPending}
           disabled={request.trim() === ""}
         >
-          <SparklesIcon />
+          <SparklesIcon data-icon="inline-start" />
           Ask AI
         </Button>
       </div>

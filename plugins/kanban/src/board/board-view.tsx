@@ -220,7 +220,7 @@ const Column = ({
           onAddingChange(true);
         }}
       >
-        <PlusIcon />
+        <PlusIcon data-icon="inline-start" />
         New
       </Button>
     );

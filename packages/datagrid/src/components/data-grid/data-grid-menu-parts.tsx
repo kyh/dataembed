@@ -112,7 +112,7 @@ export const FieldPicker = <TField extends MenuField>({
         <span className={cn("truncate", !selected && "text-muted-foreground")}>
           {selected?.label ?? "Unknown field"}
         </span>
-        <ChevronsUpDownIcon className="opacity-50" />
+        <ChevronsUpDownIcon data-icon="inline-end" className="opacity-50" />
       </FacetedTrigger>
       <FacetedContent className="w-52">
         <FacetedInput placeholder="Search fields…" />

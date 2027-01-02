@@ -46,14 +46,14 @@ export const ObjectList = () => {
             href={schemaHref(workspace)}
             className={buttonVariants({ size: "sm", variant: "secondary" })}
           >
-            <WorkflowIcon />
+            <WorkflowIcon data-icon="inline-start" />
             Schema diagram
           </Link>
         ) : null
       }
     >
       {list.length > 0 ? (
-        <div className="relative min-w-0 overflow-x-auto raised">
+        <div className="relative min-w-0 scroll-cue-x overflow-x-auto raised">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
@@ -61,8 +61,8 @@ export const ObjectList = () => {
                   <span className="sr-only">Order</span>
                 </th>
                 <th className="px-4 py-2 font-medium">Object</th>
-                <th className="px-4 py-2 font-medium">Data source</th>
-                <th className="px-4 py-2 font-medium">Table</th>
+                <th className="px-4 py-2 font-medium whitespace-nowrap">Data source</th>
+                <th className="w-full min-w-24 px-4 py-2 font-medium">Table</th>
                 <th className="px-4 py-2 text-right font-medium">Fields</th>
                 <th className="w-8">
                   <span className="sr-only">Open</span>
@@ -93,9 +93,9 @@ export const ObjectList = () => {
                   <td className="px-4 py-2">
                     <Link
                       href={objectSettingsHref(workspace, object.slug)}
-                      className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
+                      className="flex items-center gap-2 font-medium whitespace-nowrap outline-none focus-visible:underline"
                     >
-                      <Icon name={object.icon} className="size-4 text-muted-foreground" />
+                      <Icon name={object.icon} className="size-4 shrink-0 text-muted-foreground" />
                       {object.labelPlural}
                       <span className="font-mono text-xs font-normal text-muted-foreground">
                         {object.slug}
@@ -103,11 +103,18 @@ export const ObjectList = () => {
                       <ObjectFlags object={object} />
                     </Link>
                   </td>
-                  <td className="px-4 py-2 text-muted-foreground">
+                  <td className="px-4 py-2 whitespace-nowrap text-muted-foreground">
                     {sourceNames.get(object.dataSourceId) ?? "—"}
                   </td>
-                  <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
-                    {object.sourceSchema}.{object.sourceTable}
+                  <td
+                    aria-label={`${object.sourceSchema}.${object.sourceTable}`}
+                    title={`${object.sourceSchema}.${object.sourceTable}`}
+                    className="max-w-0 px-4 py-2 font-mono text-xs text-muted-foreground"
+                  >
+                    <div className="flex">
+                      <span className="min-w-0 truncate">{object.sourceSchema}</span>
+                      <span className="max-w-full shrink-0 truncate">.{object.sourceTable}</span>
+                    </div>
                   </td>
                   <td className="px-4 py-2 text-right text-muted-foreground tabular-nums">
                     {formatCount(object.visibleFieldCount)}

@@ -121,11 +121,11 @@ export const SqlDiff = ({
         )}
         <div className="ms-auto flex gap-2">
           <Button size="sm" disabled={!applies} onClick={onAccept}>
-            <CheckIcon />
+            <CheckIcon data-icon="inline-start" />
             Accept
           </Button>
           <Button size="sm" variant="secondary" onClick={onReject}>
-            <XIcon />
+            <XIcon data-icon="inline-start" />
             Reject
           </Button>
         </div>

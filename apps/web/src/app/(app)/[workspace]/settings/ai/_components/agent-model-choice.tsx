@@ -102,7 +102,11 @@ const ModelPicker = ({
         <span className="truncate">
           {choice === null ? `Default: ${nameOf(models, defaultId)}` : nameOf(models, choice)}
         </span>
-        <ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" aria-hidden="true" />
+        <ChevronsUpDownIcon
+          data-icon="inline-end"
+          className="size-4 shrink-0 opacity-50"
+          aria-hidden="true"
+        />
       </PopoverTrigger>
       <PopoverContent align="start" padding="none" className="w-(--anchor-width) min-w-80">
         <Command>

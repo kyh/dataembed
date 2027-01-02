@@ -335,7 +335,7 @@ const ResetMenu = () => {
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
         Reset
-        <ChevronDownIcon />
+        <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem disabled={!layout.layers.me.customized} onClick={resetMine}>
@@ -352,7 +352,7 @@ const UndoButton = () => {
 
   return (
     <Button variant="ghost" size="sm" disabled={!undoLast} loading={undoing} onClick={undoLast}>
-      <Undo2Icon />
+      <Undo2Icon data-icon="inline-start" />
       Undo
     </Button>
   );
@@ -375,7 +375,7 @@ const SaveForEveryoneButton = () => {
         saveForEveryone();
       }}
     >
-      <UsersIcon />
+      <UsersIcon data-icon="inline-start" />
       Save for everyone
     </Button>
   );

@@ -106,9 +106,9 @@ const ExplainMenu = ({
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" disabled={disabled} />}>
-      <NetworkIcon />
+      <NetworkIcon data-icon="inline-start" />
       Explain
-      <ChevronDownIcon />
+      <ChevronDownIcon data-icon="inline-end" />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
       <DropdownMenuItem
@@ -138,18 +138,18 @@ const RunButtons = ({ actions, state }: { actions: SqlToolbarActions; state: Sql
     <>
       <HintedButton label="Run every statement, in order" hint={runAllHint}>
         <Button variant="secondary" disabled={state.running || state.blank} onClick={runAll}>
-          <ListOrderedIcon />
+          <ListOrderedIcon data-icon="inline-start" />
           Run all
         </Button>
       </HintedButton>
       {state.running ? (
         <Button variant="destructive" onClick={stop}>
-          <SquareIcon className="fill-current" />
+          <SquareIcon data-icon="inline-start" className="fill-current" />
           Stop
         </Button>
       ) : (
         <Button disabled={state.blank} onClick={runHere}>
-          <PlayIcon />
+          <PlayIcon data-icon="inline-start" />
           Run
           <Kbd variant="inherit">{runHint}</Kbd>
         </Button>
@@ -182,7 +182,7 @@ export const SqlToolbar = ({
       <SqlHistoryMenu history={state.history} sources={state.sources} onOpen={openHistory} />
       <HintedButton label="Query log" hint={logHint}>
         <Button variant="ghost" onClick={log}>
-          <ScrollTextIcon />
+          <ScrollTextIcon data-icon="inline-start" />
           Log
         </Button>
       </HintedButton>
@@ -211,24 +211,24 @@ export const SqlEditorActions = ({
     <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 border-t bg-background px-1 py-1 font-sans">
       <HintedButton label="Format" hint={formatHint}>
         <Button variant="ghost" size="sm" disabled={state.blank} onClick={format}>
-          <WandSparklesIcon />
+          <WandSparklesIcon data-icon="inline-start" />
           Format
         </Button>
       </HintedButton>
       {editWithAi ? (
         <HintedButton label="Edit the selection, or the tab, with AI" hint={editHint}>
           <Button variant="ghost" size="sm" onClick={editWithAi}>
-            <SparklesIcon />
+            <SparklesIcon data-icon="inline-start" />
             Edit with AI
           </Button>
         </HintedButton>
       ) : null}
       <Button variant="ghost" size="sm" disabled={state.blank} onClick={save}>
-        <BookmarkPlusIcon />
+        <BookmarkPlusIcon data-icon="inline-start" />
         Save
       </Button>
       <Button variant="ghost" size="sm" disabled={state.blank} onClick={code}>
-        <BracesIcon />
+        <BracesIcon data-icon="inline-start" />
         Code
       </Button>
       <span className="ms-auto ps-2 pe-4 text-xs text-subtle-foreground">

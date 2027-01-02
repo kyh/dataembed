@@ -63,7 +63,7 @@ export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
           setOpen(true);
         }}
       >
-        <KeyRoundIcon />
+        <KeyRoundIcon data-icon="inline-start" />
         Enter the password
       </Button>
       <FormDialog

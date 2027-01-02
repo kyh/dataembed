@@ -55,7 +55,7 @@ export const CustomizeButton = ({
         dispatch({ type: "start" });
       }}
     >
-      <SlidersHorizontalIcon />
+      <SlidersHorizontalIcon data-icon="inline-start" />
       {iconOnly ? null : label}
     </Button>
   );

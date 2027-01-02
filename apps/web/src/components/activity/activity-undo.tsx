@@ -29,7 +29,7 @@ export const ActivityUndo = ({ className, entry }: ActivityUndoProps) => {
             undo.mutate({ activityIds: [entry.id], workspace });
           }}
         >
-          <Undo2Icon />
+          <Undo2Icon data-icon="inline-start" />
           Undo
         </Button>
       );

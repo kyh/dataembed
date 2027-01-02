@@ -44,6 +44,7 @@ export const SettingsNav = () => {
         <NavLink
           key={section.section}
           matchPrefix
+          revealsActive
           href={settingsHref(workspace, section.section)}
           className={TAB_CLASS_NAME}
         >

@@ -110,7 +110,7 @@ const SetKeyLink = ({ object }: { object: DataObject }) => {
       href={objectSettingsHref(workspace, object.slug)}
       className={buttonVariants({ size: "sm", variant: "secondary" })}
     >
-      <KeyRoundIcon />
+      <KeyRoundIcon data-icon="inline-start" />
       <span className="max-sm:sr-only">Set key</span>
     </Link>
   ) : null;
@@ -224,7 +224,7 @@ export const ViewHeader = ({
                 add.onClick();
               }}
             >
-              <PlusIcon />
+              <PlusIcon data-icon="inline-start" />
               <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
             </Button>
           ) : null}
