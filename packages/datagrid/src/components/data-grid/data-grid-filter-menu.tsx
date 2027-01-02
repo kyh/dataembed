@@ -394,7 +394,7 @@ export const DataGridFilterMenu = ({
     <Sortable value={items} getItemValue={getItemKey} onValueChange={onReorder}>
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={<Button variant="ghost" size="sm" onKeyDown={onTriggerKeyDown} />}>
-          <ListFilterIcon />
+          <ListFilterIcon data-icon="inline-start" />
           <span className="max-sm:sr-only">Filter</span>
           {activeCount > 0 && (
             <Badge variant="secondary" size="count" className="h-4.5">
@@ -470,7 +470,7 @@ export const DataGridFilterMenu = ({
               onClick={onAddSql}
               disabled={conditions.length >= MAX_FILTER_CONDITIONS}
             >
-              <CodeIcon />
+              <CodeIcon data-icon="inline-start" />
               Write a SQL condition
             </Button>
             {hasConditions && (

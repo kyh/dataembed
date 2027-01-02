@@ -28,7 +28,7 @@ export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="ghost" />}>
-        <HistoryIcon />
+        <HistoryIcon data-icon="inline-start" />
         History
       </PopoverTrigger>
       <PopoverContent align="start" padding="sm" className="w-96 gap-2">

@@ -19,7 +19,13 @@ interface NavLinkProps {
   href: string;
   /** Runs as the link navigates in this tab (not for one opened in a new tab). */
   onNavigate?: () => void;
+  /** In a row that scrolls sideways: brings the link into view as it becomes the active one. */
+  revealsActive?: boolean;
 }
+
+const reveal = (link: HTMLAnchorElement | null) => {
+  link?.scrollIntoView({ block: "nearest", inline: "center" });
+};
 
 const navLinkClassName =
   "flex h-7 shrink-0 items-center gap-2 rounded-(--control-radius) px-1.5 text-(length:--ui-text) text-foreground transition-colors duration-90 outline-none touch:h-10 hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-foreground";
@@ -38,8 +44,10 @@ const NavLinkAnchor = ({
   className,
   href,
   onNavigate,
+  revealsActive = false,
 }: Omit<NavLinkProps, "matchPrefix"> & { active: boolean }) => (
   <Link
+    ref={active && revealsActive ? reveal : undefined}
     href={href}
     onNavigate={onNavigate}
     aria-current={active ? "page" : undefined}

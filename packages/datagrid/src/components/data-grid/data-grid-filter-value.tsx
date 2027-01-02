@@ -289,7 +289,7 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
           />
         }
       >
-        <CalendarIcon className={cn(!label && "text-muted-foreground")} />
+        <CalendarIcon data-icon="inline-start" className={cn(!label && "text-muted-foreground")} />
         <span className={cn("truncate", !label && "text-muted-foreground")}>
           {label || (isRange ? "Pick dates" : "Pick a date")}
         </span>

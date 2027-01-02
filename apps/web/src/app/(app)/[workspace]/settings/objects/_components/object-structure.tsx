@@ -322,7 +322,7 @@ const ChangeElsewhere = ({ object }: { object: DataObject }) => {
             sync.mutate({ dataSource: object.dataSourceId, workspace });
           }}
         >
-          <RefreshCwIcon />
+          <RefreshCwIcon data-icon="inline-start" />
           Sync
         </Button>
       ) : null}

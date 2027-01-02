@@ -48,7 +48,7 @@ export const AddSectionMenu = ({ place }: { place: PlaceId }) => {
           />
         }
       >
-        <PlusIcon />
+        <PlusIcon data-icon="inline-start" />
         {place === "record.tabs" ? "Add tab" : "Add section"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">

@@ -40,13 +40,13 @@ export const SqlErrorNotice = ({
     </div>
     {onFix ? (
       <Button variant="secondary" size="sm" loading={fixing} onClick={onFix}>
-        <WandIcon />
+        <WandIcon data-icon="inline-start" />
         Fix with AI
       </Button>
     ) : null}
     {onAsk ? (
       <Button variant="secondary" size="sm" onClick={onAsk}>
-        <SparklesIcon />
+        <SparklesIcon data-icon="inline-start" />
         Ask the copilot
       </Button>
     ) : null}

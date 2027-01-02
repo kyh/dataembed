@@ -28,7 +28,7 @@ export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMen
   progress === null ? (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={disabled} />}>
-        <DownloadIcon />
+        <DownloadIcon data-icon="inline-start" />
         <span className="max-sm:sr-only">Export</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

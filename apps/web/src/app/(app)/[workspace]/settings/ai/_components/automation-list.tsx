@@ -196,7 +196,7 @@ export const AutomationList = () => {
             setOpened({});
           }}
         >
-          <PlusIcon />
+          <PlusIcon data-icon="inline-start" />
           New automation
         </Button>
       </div>

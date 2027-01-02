@@ -15,7 +15,7 @@ const ContributionCrashed = ({ onRetry, title }: { onRetry: () => void; title: s
     <span>{title} couldn&apos;t load</span>
     <span aria-hidden="true">·</span>
     <Button variant="link" size="inline-sm" onClick={onRetry}>
-      <RotateCwIcon aria-hidden="true" />
+      <RotateCwIcon data-icon="inline-start" aria-hidden="true" />
       Retry
     </Button>
   </output>

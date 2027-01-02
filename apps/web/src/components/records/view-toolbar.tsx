@@ -121,7 +121,7 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
       aria-label={`Reset the ${part} to everyone's`}
     >
       Yours
-      <RotateCcwIcon />
+      <RotateCcwIcon data-icon="inline-end" />
     </TooltipTrigger>
     <TooltipContent>Only you see this {part}. Click for everyone&apos;s.</TooltipContent>
   </Tooltip>

@@ -98,7 +98,7 @@ const LinkRow = ({ link, onRevoke }: { link: ViewLink; onRevoke: () => void }) =
               void copyLink(link);
             }}
           >
-            <CopyIcon />
+            <CopyIcon data-icon="inline-start" />
             Copy<span className="sr-only"> the link to {link.name}</span>
           </Button>
         ) : null}

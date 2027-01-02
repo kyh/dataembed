@@ -40,7 +40,7 @@ const CopilotCard = () => (
 
 const Layout = (props: LayoutProps<"/">) => (
   <div className="grid min-h-svh grid-cols-12 gap-3 p-3">
-    <div className="col-span-12 flex items-center justify-center p-6 lg:col-span-5">
+    <main className="col-span-12 flex items-center justify-center p-6 lg:col-span-5">
       <div className="flex w-full max-w-sm flex-col gap-8">
         <Link href="/" className="text-foreground flex w-fit items-center gap-2">
           <Logo className="size-5" />
@@ -48,7 +48,7 @@ const Layout = (props: LayoutProps<"/">) => (
         </Link>
         {props.children}
       </div>
-    </div>
+    </main>
     <ShaderPanel seed={13} className="col-span-7 hidden lg:flex">
       <CopilotCard />
     </ShaderPanel>

@@ -83,7 +83,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
                   setConnecting(true);
                 }}
               >
-                <PlusIcon />
+                <PlusIcon data-icon="inline-start" />
                 Connect {resolve(null)?.title ?? "database"}
               </Button>
             ) : null}

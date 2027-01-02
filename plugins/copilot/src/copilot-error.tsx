@@ -27,7 +27,7 @@ export const CopilotError = ({
         {children}
         {onRetry ? (
           <Button type="button" variant="secondary" size="xs" onClick={onRetry}>
-            <RotateCcwIcon />
+            <RotateCcwIcon data-icon="inline-start" />
             Try again
           </Button>
         ) : null}

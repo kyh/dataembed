@@ -312,6 +312,20 @@
     radial-gradient(40% 70% at 86% 45%, var(--dot-pink), transparent 70%);
 }
 
+/* A `raised` card that scrolls sideways: a shade on whichever side still hides content, and none
+   once it is scrolled to that end. The first two layers move with the content and cover the last
+   two. */
+@utility scroll-cue-x {
+  background:
+    linear-gradient(to right, var(--card) 40%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--card) 40%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, color-mix(in oklab, var(--foreground) 14%, transparent), transparent)
+      left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in oklab, var(--foreground) 14%, transparent), transparent)
+      right / 0.75rem 100% no-repeat scroll,
+    var(--card);
+}
+
 /* Affect UI's menu highlight: one wash that slides to the row under the pointer or the keyboard,
    behind the rows of the list this is on. Between two rows the pointer leaves one before the menu
    marks the next, so a hovered row counts until it does, and the wash slides instead of jumping. A

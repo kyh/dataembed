@@ -17,7 +17,7 @@ export const SettingsTable = ({
   children: ReactNode;
   columns: readonly SettingsTableColumn[];
 }) => (
-  <div className="relative min-w-0 overflow-x-auto raised px-4 pt-3 pb-0.5">
+  <div className="relative min-w-0 scroll-cue-x overflow-x-auto raised px-4 pt-3 pb-0.5">
     <table className="w-full min-w-160 text-left text-(length:--ui-text)">
       <thead className="border-b text-xs text-subtle-foreground">
         <tr>

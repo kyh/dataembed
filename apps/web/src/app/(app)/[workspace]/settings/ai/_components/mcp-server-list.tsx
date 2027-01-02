@@ -182,7 +182,7 @@ export const McpServerList = () => {
               setAdding(true);
             }}
           >
-            <PlusIcon />
+            <PlusIcon data-icon="inline-start" />
             Add MCP server
           </Button>
         </div>

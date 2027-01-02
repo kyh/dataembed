@@ -215,7 +215,7 @@ export const MemberList = () => {
               setInviting(true);
             }}
           >
-            <UserPlusIcon />
+            <UserPlusIcon data-icon="inline-start" />
             Invite people
           </Button>
         ) : null

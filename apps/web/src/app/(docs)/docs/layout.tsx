@@ -4,7 +4,17 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { source } from "#/lib/source.ts";
 
 const Layout = ({ children }: LayoutProps<"/docs">) => (
-  <DocsLayout tree={source.pageTree} nav={{ title: <Logo width={24} height={24} /> }}>
+  <DocsLayout
+    tree={source.pageTree}
+    nav={{
+      title: (
+        <>
+          <Logo width={24} height={24} />
+          <span className="sr-only">Dataembed</span>
+        </>
+      ),
+    }}
+  >
     {children}
   </DocsLayout>
 );

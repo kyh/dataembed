@@ -99,7 +99,7 @@ export const SqlCodeDialog = ({
               void copy();
             }}
           >
-            <CopyIcon />
+            <CopyIcon data-icon="inline-start" />
             Copy
           </Button>
         </div>

@@ -270,7 +270,7 @@ export const WorkspacePluginPage = ({
           />
           {mayDelete ? (
             <Button variant="destructive" size="sm" onClick={confirmDelete}>
-              <Trash2Icon />
+              <Trash2Icon data-icon="inline-start" />
               Delete
             </Button>
           ) : null}

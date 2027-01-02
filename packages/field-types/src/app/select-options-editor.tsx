@@ -147,7 +147,7 @@ export const SelectOptionsEditor = ({
         disabled={disabled}
         onClick={add}
       >
-        <PlusIcon />
+        <PlusIcon data-icon="inline-start" />
         Add option
       </Button>
     </div>
