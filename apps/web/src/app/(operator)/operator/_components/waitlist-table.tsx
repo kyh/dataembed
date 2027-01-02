@@ -126,6 +126,7 @@ const LetInForm = () => {
   const approve = useApprove();
 
   const form = useAppForm({
+    canSubmitWhenInvalid: true,
     defaultValues: { email: "" },
     onSubmit: ({ formApi, value }) => {
       approve.mutate(value, {

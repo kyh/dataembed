@@ -268,6 +268,7 @@ export const AuthForm = ({
   });
 
   const form = useAppForm({
+    canSubmitWhenInvalid: true,
     defaultValues: {
       email: "",
       name: "",
