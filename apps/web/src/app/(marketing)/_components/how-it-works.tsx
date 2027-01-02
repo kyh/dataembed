@@ -18,13 +18,12 @@ const STEPS = [
   },
   {
     detail:
-      "Tell the chat bar what to find, change or build. Or right-click any part and change just that.",
+      "Tell the chat bar what to find, change or build. On a page it built, right-click a part to change just that.",
     title: "Ask",
   },
   {
-    detail:
-      "How you shape it is yours alone until an admin saves it for everyone. Your own AI agent can work in it too.",
-    title: "Make it yours",
+    detail: "Your changes are yours alone until an owner or admin saves them for everyone.",
+    title: "Share it",
   },
 ];
 
@@ -69,12 +68,12 @@ export const HowItWorks = () => (
       <Grid className="gap-y-12">
         <div className="col-span-12 lg:col-span-3">
           <Text tag="h2" variant="displaySM" className="text-balance">
-            <TwoTone lead="How it works." rest="Connect, pick a view, ask." />
+            <TwoTone lead="How it works." rest="Connect, pick a view, ask, share." />
           </Text>
           <Text variant="textSM" tone="muted" className="mt-6 text-pretty">
             Connect your Postgres, or try it on a demo database, and every table is ready to open in
-            a view. Dataembed keeps your pages, views and an activity log, never a copy of your
-            records, and never changes your schema.
+            a view. Dataembed keeps your pages, views and an activity log, not a copy of your
+            tables, and never changes your schema.
           </Text>
         </div>
         <div className="col-span-12 lg:col-span-9">

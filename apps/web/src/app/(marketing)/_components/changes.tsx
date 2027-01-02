@@ -56,10 +56,9 @@ const CARDS: Card[] = [
         src={editUndo}
         alt="A project’s stage changed in the projects table, with a Project updated toast and its Undo button"
         sizes={SHOT_SIZES}
-        className="relative h-auto w-[130%] max-w-none rounded-r-none"
+        className="relative h-auto w-full"
       />
     ),
-    stillClassName: "justify-start pr-0",
     title: "Fix what you find, with Undo",
   },
   {

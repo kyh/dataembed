@@ -58,9 +58,9 @@ const EXAMPLES: Example[] = [
     title: "Space launches",
   },
   {
-    alt: "The World economy demo: 217 countries on a world map, a dot for each, sized by population and colored by region",
+    alt: "The World economy demo: 211 of 217 countries on a world map, each a dot sized by population and colored by region",
     description:
-      "Every country on a map, sized by its people or its economy, with a page for each.",
+      "The world's countries on a map, sized by population or economy, with a page for each.",
     shot: worldEconomy,
     title: "World economy",
   },

@@ -3,6 +3,7 @@ import { siteButtonVariants } from "#/components/site/site-button.ts";
 import { Text } from "#/components/site/text.tsx";
 import { siteConfig } from "#/lib/site-config.ts";
 
+import powerMapPhone from "../_assets/power-map-phone.webp";
 import powerMap from "../_assets/power-map.webp";
 import { AppShot } from "./app-shot.tsx";
 import { Grid } from "./grid.tsx";
@@ -10,6 +11,9 @@ import { MacDownloadButton } from "./mac-download-button.tsx";
 import { MacDownloadNote } from "./mac-download-note.tsx";
 import { ScrollWindow } from "./scroll-window.tsx";
 import { Wrapper } from "./wrapper.tsx";
+
+const ALT =
+  "314 US power plants on a map, a dot for each, sized by capacity and colored by technology, over a chat bar that says Ask anything";
 
 export const Hero = () => (
   <section>
@@ -39,7 +43,8 @@ export const Hero = () => (
           <div className="relative flex size-full items-center justify-center p-6 lg:p-8">
             <AppShot
               src={powerMap}
-              alt="314 US power plants on a map, a dot for each, sized by capacity and colored by technology, over a chat bar that says Ask anything"
+              alt={ALT}
+              phone={{ alt: ALT, src: powerMapPhone }}
               sizes="(min-width: 64rem) 50vw, 100vw"
               preload
               className="size-auto max-h-full max-w-full"

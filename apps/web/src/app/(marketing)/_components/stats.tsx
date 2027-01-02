@@ -18,7 +18,7 @@ const STATS = [
     value: MEMBER_TOOLS.length,
   },
   {
-    label: "Records copied out of your Postgres: every view reads and writes its tables",
+    label: "Tables to sync or import: every view reads yours live",
     value: 0,
   },
 ];

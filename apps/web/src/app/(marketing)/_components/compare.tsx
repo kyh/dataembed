@@ -41,7 +41,7 @@ const ROWS: { label: string; offTheShelf: string; generated: string; dataembed: 
     offTheShelf: "Depends on the app",
   },
   {
-    dataembed: "The same tools as you, over MCP",
+    dataembed: "The same tools as the copilot, over MCP",
     generated: "Build it in",
     label: "Your own agent",
     offTheShelf: "Depends on the app",

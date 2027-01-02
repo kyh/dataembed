@@ -15,11 +15,10 @@ interface App {
   title: string;
   description: string;
   shot: StaticImageData;
-  phone?: { shot: StaticImageData; alt: string };
+  phone?: { src: StaticImageData; alt: string };
   alt: string;
   sizes: string;
   className: string;
-  panelClassName?: string;
   shotClassName?: string;
 }
 
@@ -29,7 +28,6 @@ const APPS: App[] = [
     className: "lg:col-span-5",
     description:
       "One tree at a time: where it is, a button for when it's cleared, and what's next.",
-    panelClassName: "lg:grow",
     shot: crew,
     shotClassName: "sm:max-w-md lg:max-w-none",
     sizes: "(min-width: 64rem) 40vw, 100vw",
@@ -42,7 +40,7 @@ const APPS: App[] = [
       "Every report at once, the crew's trees included: what came in, what's still open, and in which borough.",
     phone: {
       alt: "The city app on a phone: 16,660 reports, 1,777 still open, and a map of New York with a dot for each report",
-      shot: cityPhone,
+      src: cityPhone,
     },
     shot: city,
     shotClassName: "outline-foreground/10",
@@ -68,25 +66,14 @@ export const Tailored = () => (
       <Grid tag="ul" className="mt-12 gap-y-12">
         {APPS.map((app, index) => (
           <li key={app.title} className={cn("col-span-12 flex flex-col", app.className)}>
-            <ShaderPanel seed={index + 18} className={app.panelClassName}>
+            <ShaderPanel seed={index + 18} className="lg:grow">
               <AppShot
                 src={app.shot}
                 alt={app.alt}
+                phone={app.phone}
                 sizes={app.sizes}
-                className={cn(
-                  "relative h-auto w-full",
-                  app.phone && "max-sm:hidden",
-                  app.shotClassName,
-                )}
+                className={cn("relative h-auto w-full", app.shotClassName)}
               />
-              {app.phone && (
-                <AppShot
-                  src={app.phone.shot}
-                  alt={app.phone.alt}
-                  sizes="100vw"
-                  className={cn("relative h-auto w-full sm:hidden", app.shotClassName)}
-                />
-              )}
             </ShaderPanel>
             <Text tag="h3" tone="foreground" className="mt-6">
               {app.title}
