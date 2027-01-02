@@ -25,7 +25,7 @@ export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
   const text = useBufferedValue(value, onChange, SEARCH_PAUSE_MS);
 
   return (
-    <InputGroup className="h-7 w-48 touch:h-(--field-height) max-sm:w-full md:w-56">
+    <InputGroup className="h-7 w-48 touch:h-(--field-height) max-sm:w-full md:max-w-56 md:shrink-0 md:grow md:basis-36">
       <InputGroupAddon>
         <SearchIcon />
       </InputGroupAddon>
