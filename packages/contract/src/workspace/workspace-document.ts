@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { layoutSectionsSchema, themeIdSchema } from "../layout/layout-schema.ts";
+import { layoutDocSchema, layoutSectionsSchema, themeIdSchema } from "../layout/layout-schema.ts";
 import { updateFieldInput, updateObjectInput } from "../object/object-schema.ts";
 import { layoutSurfaceSchema } from "../plugin/places.ts";
 import { formatReader } from "../plugin/workspace-plugin-format.ts";
@@ -45,6 +45,7 @@ export const workspaceDocumentSchema = z.strictObject({
   format: z
     .literal(WORKSPACE_DOCUMENT_FORMAT)
     .describe("The document format it was written in: this build reads only its own and older"),
+  frame: layoutDocSchema.shape.frame.describe("What shows around the page, for everyone"),
   layouts: z
     .array(documentLayoutSchema)
     .max(MAX_DOCUMENT_LAYOUTS)

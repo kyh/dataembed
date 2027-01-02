@@ -3,6 +3,7 @@ import { accessAt } from "@repo/contract";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { changeLayer } from "@repo/contract/layer/layers";
+import { objectsNamedIn } from "@repo/contract/plugin/ui-spec";
 import { workspaceActionSchema } from "@repo/contract/plugin/workspace-action";
 import { inCurrentFormat } from "@repo/contract/plugin/workspace-plugin-format";
 import type {
@@ -240,6 +241,10 @@ const detailOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin)
 const toWorkspacePluginSummary = (plugin: ResolvedWorkspacePlugin) =>
   workspacePluginSummarySchema.parse({
     ...detailOf(plugin),
+    pages: plugin.manifest.pages.map((page) => ({
+      ...page,
+      objects: page.body.kind === "spec" ? objectsNamedIn(page.body.spec) : [],
+    })),
     skills: plugin.manifest.skills.map(({ description, id, scope }) => ({
       description,
       id,

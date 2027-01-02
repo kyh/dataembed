@@ -262,6 +262,31 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(idsIn(await read(member), "record.side").includes(GLANCE), false);
   });
 
+  test("the page shows alone until someone picks the editor: for themselves, or for everyone", async () => {
+    const shell = { surface: "shell" } as const;
+
+    const frameOf = async (workspace: WorkspaceContext) => {
+      const { layout } = await getLayout(workspace, shell, options);
+
+      return layout.frame;
+    };
+
+    assert.equal(await frameOf(member), "page");
+    const recordPage = await read(member);
+    assert.equal(recordPage.frame, null);
+
+    const mine = await update(member, { ...shell, ops: [{ frame: "editor", op: "frame" }] });
+    assert.equal(mine.layout.frame, "editor");
+    assert.equal(mine.layout.layers.me.customized, false);
+    assert.equal(await frameOf(fixture.workspace), "page");
+
+    await saveForEveryone(fixture.workspace, { ...shell, ops: [{ frame: "editor", op: "frame" }] });
+    assert.equal(await frameOf(fixture.workspace), "editor");
+    await update(member, { ...shell, ops: [{ frame: "page", op: "frame" }] });
+    assert.equal(await frameOf(member), "page");
+    await saveForEveryone(fixture.workspace, { ...shell, ops: [{ frame: "page", op: "frame" }] });
+  });
+
   test("the shell wears a theme: the base, a person's pick, everyone's, a workspace plugin's", async () => {
     const shell = { surface: "shell" } as const;
     const home = { surface: "home" } as const;

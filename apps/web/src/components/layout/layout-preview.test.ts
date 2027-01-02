@@ -23,6 +23,7 @@ const LAYOUT: Layout = {
   offered: [],
   places: [],
   surface: "home",
+  frame: null,
   theme: null,
   themes: [],
 };

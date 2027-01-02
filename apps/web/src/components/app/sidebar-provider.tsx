@@ -9,6 +9,7 @@ import { useLayout } from "#/components/layout/layout-editor.tsx";
 import { shownSections } from "#/components/layout/layout-place.tsx";
 import { appRegistry } from "#/plugin-host/registry.ts";
 
+import { useShellFrame } from "./shell-frame.ts";
 import { SHELL } from "./shell-layout.ts";
 import type { SidebarDisplay } from "./sidebar-display.ts";
 import { sidebarDisplayOf } from "./sidebar-display.ts";
@@ -42,7 +43,8 @@ export const SidebarProvider = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const display = sidebarDisplayOf({ collapsed, editing });
+  const framed = useShellFrame() === "editor";
+  const display = sidebarDisplayOf({ collapsed, editing, framed });
 
   const choice = useMemo<SidebarChoice>(
     () => ({ display, picked, setCollapsed, setPicked }),

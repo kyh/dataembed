@@ -27,7 +27,7 @@ A data source is a **Postgres** database a workspace works on: your own, or a **
 
 ## Connect
 
-1. **Settings → Data sources → Connect PostgreSQL** (or **Connect** on the empty workspace's first page).
+1. **Settings → Data sources → Connect PostgreSQL** (or **Connect** on an empty workspace's home page).
 2. **Where is the database?** **In the cloud**, or **On a computer** (see [On a computer](#on-a-computer)). Then **Name**, **Host**, **Port**, **Database**, **User**, **Password**, and the **Schemas** to read (comma-separated, default `public`, at most 20). Or paste a **connection string** first and it fills them: a `postgres://` or `postgresql://` URL (a percent-encoded password is decoded), a `.env` line such as `DATABASE_URL=postgres://…`, or a `psql` command (`psql -h host -p 5432 -U user dbname`, `psql "postgres://…"`, with `PGPASSWORD=…` before it if you like). Its `sslmode` sets **Encryption**: `disable` is **Off**, any other **Verify**. The box empties once it's read, so the password doesn't stay on screen.
 3. **Encryption**: **Verify (recommended)** checks the server's certificate and host name, against **CA certificate (optional)** when you paste one; **Off** is for development, or [on a computer](#on-a-computer), and refused in production otherwise.
 4. Pick the **access**, then **Test connection**: it warns about a superuser or a role that bypasses row-level security, and about a replica when the access writes. When it fails, **Ask the copilot** closes the form and opens the copilot with the error, the host, port, database and `sslmode` in its message box, for you to send. Never the user or the password.

@@ -226,6 +226,7 @@ const Conversation = ({
   composerRef,
   first,
   list,
+  menu,
   onNew,
   onSend,
   onSizeChange,
@@ -305,6 +306,7 @@ const Conversation = ({
       </ConversationArea>
       <CopilotComposer
         inputRef={composerRef}
+        menu={menu}
         size={size}
         status={status}
         onSend={sendMessage}

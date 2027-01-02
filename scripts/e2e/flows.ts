@@ -266,6 +266,49 @@ export const FLOWS = {
     surface: "web",
     summary: "Invite someone, get their link, and see the invitation waiting",
   },
+  "pick-view": {
+    files: [
+      "apps/web/src/components/views/view-gallery.tsx",
+      "apps/web/src/components/views/use-views.ts",
+      "apps/web/src/components/chat-bar/views-menu.tsx",
+      "apps/web/src/components/app/shell-frame.ts",
+    ],
+    route: "/<slug>",
+    run: async ({ baseUrl, page, person, slug, tidy }) => {
+      const fromBar = async (name: string) => {
+        await page.getByRole("button", { name: "Views and data" }).click();
+        await page
+          .getByRole("dialog", { name: "Views and data" })
+          .getByRole("link", { name })
+          .click();
+      };
+
+      const rail = page.getByRole("navigation", { name: "Rail" });
+
+      await openHydrated(page, `${baseUrl}/${slug}`);
+      await page.getByRole("link", { name: "Build board" }).click();
+      const board = await see(page, "Permits pending");
+      await rail.waitFor({ state: "hidden", timeout: SEEN_WITHIN_MS });
+      tidy(async () => {
+        await api(person).layouts.update({
+          ops: [{ frame: "page", op: "frame" }],
+          surface: "shell",
+          workspace: slug,
+        });
+      });
+      await fromBar("SQL editor");
+      const editor = await see(page, "Rows show here once a query runs.");
+      await rail.waitFor({ timeout: SEEN_WITHIN_MS });
+      await fromBar("All views");
+      const gallery = await see(page, "Pick a view");
+      await rail.waitFor({ state: "hidden", timeout: SEEN_WITHIN_MS });
+
+      return [board, editor, gallery];
+    },
+    signsInItself: false,
+    surface: "web",
+    summary: "Pick a view from Home, switch to the SQL editor from the chat bar, and come back",
+  },
   "record-add": {
     files: [
       "apps/web/src/components/records/record-grid.tsx",
@@ -396,7 +439,7 @@ export const FLOWS = {
       const refused = await see(page, "That code isn't right");
       await input.fill(code);
 
-      return [sent, refused, await see(page, "3 objects across 1 data source")];
+      return [sent, refused, await see(page, "Pick a view")];
     },
     signsInItself: true,
     surface: "web",

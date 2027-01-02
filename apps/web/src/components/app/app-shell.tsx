@@ -16,23 +16,23 @@ import { siteConfig } from "#/lib/site-config.ts";
 
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu.tsx";
 import { PageSurfaceContext } from "./page-surface-context.ts";
+import { useShellFrame } from "./shell-frame.ts";
 import { SHELL } from "./shell-layout.ts";
-import { ShellSidebar, ShellSidebarSkeleton } from "./shell-sidebar.tsx";
+import { ShellSidebar } from "./shell-sidebar.tsx";
 import { SidebarNavigateContext } from "./sidebar-navigate-context.ts";
 import { SidebarProvider, useSidebar } from "./sidebar-provider.tsx";
 import { ThemeStyle } from "./theme-style.tsx";
 import { TitleBar } from "./title-bar.tsx";
 
-const CARD =
-  "relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:mr-2 md:rounded-card md:shadow-(--edge)";
+const CARD = "relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-background";
 
-const SIDEBAR_FRAME = "flex h-dvh overflow-hidden bg-background md:bg-shell-frame";
+const FRAMED_CARD = "md:mr-2 md:rounded-card md:shadow-(--edge)";
+
+const WINDOW = "flex h-dvh overflow-hidden bg-background";
 
 export const AppShellSkeleton = () => (
-  <div data-frame="sidebar" className={SIDEBAR_FRAME}>
-    <ShellSidebarSkeleton variant="window" />
+  <div className={WINDOW}>
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="hidden h-10 shrink-0 md:block" />
       <div className="flex min-h-0 flex-1">
         <div className={CARD} />
       </div>
@@ -89,6 +89,7 @@ const AppFrame = ({ children, modal, user }: AppShellProps) => {
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const { display } = useSidebar();
   const bar = useChatBar();
+  const framed = useShellFrame() === "editor" || display === "editor";
 
   const closeMenu = () => {
     setMenuOpen(false);
@@ -120,25 +121,26 @@ const AppFrame = ({ children, modal, user }: AppShellProps) => {
   return (
     <CommandMenuProvider>
       <ThemeStyle />
-      <div data-frame="sidebar" className={SIDEBAR_FRAME}>
-        <ShellSidebar variant="window" user={user} />
+      <div className={cn(WINDOW, framed && "md:bg-shell-frame")}>
+        {framed ? <ShellSidebar variant="window" user={user} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <TitleBar />
+          {framed ? <TitleBar /> : null}
           <div className="flex min-h-0 flex-1">
             <div
               ref={setSurface}
               onClickCapture={foldBar}
               className={cn(
                 CARD,
-                "transition-[margin-left] duration-250 ease-standard",
-                display === "hidden" && "md:ml-2",
+                framed && FRAMED_CARD,
+                framed && "transition-[margin-left] duration-250 ease-standard",
+                framed && display === "hidden" && "md:ml-2",
               )}
             >
-              <PhoneBar onMenu={openMenu} />
+              {framed ? <PhoneBar onMenu={openMenu} /> : null}
               {page}
             </div>
           </div>
-          <ChatBar />
+          <ChatBar user={user} />
         </div>
         {sheet}
       </div>
@@ -153,8 +155,9 @@ const AppFrame = ({ children, modal, user }: AppShellProps) => {
 };
 
 /**
- * The window, under the shell's one editor (Customize): the rail and the sidebar its button opens
- * on the window, their height; beside them the open pages' tabs, and under those the page as a
+ * The window, under the shell's one editor (Customize): the page alone over the chat bar, or, in
+ * the `editor` frame and while Customize is open, the rail and the sidebar its button opens on the
+ * window, their height; beside them the open pages' tabs, and under those the page as a
  * card. The chat bar keeps a strip of its own under the page, so it covers nothing until its
  * conversation opens; pressing the page folds that again. Below `md` the page goes under a top bar,
  * and the rail and sidebar to a sheet.

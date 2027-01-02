@@ -3,7 +3,6 @@
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { Field, FieldLabel } from "@repo/ui/components/field";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
@@ -22,14 +21,6 @@ export const useWorkspaceName = () => {
 
   return workspace.data?.workspace.name;
 };
-
-export const SidebarSectionsSkeleton = () => (
-  <div className="flex flex-col gap-1.5 px-4 pt-3">
-    <Skeleton className="h-5 w-32" />
-    <Skeleton className="h-5 w-24" />
-    <Skeleton className="h-5 w-28" />
-  </div>
-);
 
 const barCandidates = (layout: Layout) =>
   layout.contributions

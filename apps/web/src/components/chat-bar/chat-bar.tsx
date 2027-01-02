@@ -7,6 +7,7 @@ import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { SearchIcon } from "lucide-react";
 import { Suspense } from "react";
+import type { ReactNode } from "react";
 
 import { useOpenCommandMenu } from "#/components/app/command-menu.tsx";
 import { barOccupantOf, SHELL } from "#/components/app/shell-layout.ts";
@@ -16,6 +17,7 @@ import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contrib
 import { appRegistry } from "#/plugin-host/registry.ts";
 
 import { useChatBar } from "./chat-bar-provider.tsx";
+import { ViewsMenu } from "./views-menu.tsx";
 
 const STRIP =
   "relative z-20 h-[calc(var(--control)+2rem+env(safe-area-inset-bottom))] shrink-0 md:h-[calc(var(--control)+2rem)]";
@@ -34,29 +36,32 @@ export const ChatBarSkeleton = () => (
   </div>
 );
 
-const SearchBar = () => {
+const SearchBar = ({ menu }: { menu: ReactNode }) => {
   const openCommandMenu = useOpenCommandMenu();
   const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
 
   return (
-    <button
-      type="button"
-      onClick={openCommandMenu}
-      className="flex h-[calc(var(--control)+1rem)] w-full items-center gap-2.5 px-4 text-left text-(length:--ui-text) text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-    >
-      <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">Search records, pages and actions</span>
-      <Kbd>{hint}</Kbd>
-    </button>
+    <div className="flex items-center ps-2">
+      {menu}
+      <button
+        type="button"
+        onClick={openCommandMenu}
+        className="flex h-[calc(var(--control)+1rem)] min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-(length:--ui-text) text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      >
+        <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Search records, pages and actions</span>
+        <Kbd>{hint}</Kbd>
+      </button>
+    </div>
   );
 };
 
 /**
  * The bar at the bottom center of every page. Whoever fills the shell's `bar` place draws it and
  * the conversation that unfolds from it, over the page; with nobody there (AI off, the copilot
- * hidden) it opens search.
+ * hidden) it opens search. Its first button opens the views and data.
  */
-export const ChatBar = () => {
+export const ChatBar = ({ user }: { user: ReactNode }) => {
   const bar = useChatBar();
   const hydrated = useIsHydrated();
   const occupant = barOccupantOf(useLayout(SHELL));
@@ -75,9 +80,11 @@ export const ChatBar = () => {
 
   const panel = occupant ? appRegistry.panel(occupant.id) : null;
 
+  const menu = <ViewsMenu user={user} />;
+
   const renderOccupant = () => {
     if (!occupant) {
-      return <SearchBar />;
+      return <SearchBar menu={menu} />;
     }
 
     return panel ? (
@@ -85,7 +92,12 @@ export const ChatBar = () => {
         <Suspense fallback={<Skeleton className={ROW} />}>
           <panel.Component
             key={bar.asked.asks}
-            context={{ asked: bar.asked.message, onSizeChange: bar.setSize, size: bar.size }}
+            context={{
+              asked: bar.asked.message,
+              menu,
+              onSizeChange: bar.setSize,
+              size: bar.size,
+            }}
             options={occupant.options}
           />
         </Suspense>

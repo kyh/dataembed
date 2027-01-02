@@ -1,10 +1,9 @@
 "use client";
 
 import type { DataSource, DemoSummary } from "@repo/contract/data-source/data-source-schema";
-import type { IconName } from "@repo/contract/icon";
 import type { DataObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
-import { dataSourceSettingsHref, objectHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -17,10 +16,11 @@ import { Icon } from "@repo/ui/components/icon";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { CHOICE_TILE, ChoiceFace } from "#/components/views/choice-tile.tsx";
+import { viewsHref } from "#/components/views/data-param.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { useSourceForms } from "./connect-source-dialog.tsx";
@@ -28,10 +28,10 @@ import { useSourceForms } from "./connect-source-dialog.tsx";
 const sourceHref = (workspace: string, objects: readonly DataObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
 
-  return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
+  return first ? viewsHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
-/** Opens a source just connected: its first object, else its page in settings. */
+/** Opens a source just connected: the views of its first object, else its page in settings. */
 export const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
@@ -47,29 +47,6 @@ export const useOpenConnectedSource = () => {
     router.push(sourceHref(workspace, objects, source));
   };
 };
-
-const ChoiceCard = ({
-  action,
-  children,
-  icon,
-  title,
-}: {
-  action: ReactNode;
-  children: ReactNode;
-  icon: IconName;
-  title: string;
-}) => (
-  <div className="flex flex-col gap-4 raised p-5 text-card-foreground">
-    <span className="flex size-9 items-center justify-center rounded-md bg-muted text-muted-foreground">
-      <Icon name={icon} className="size-4" />
-    </span>
-    <div className="flex flex-1 flex-col gap-1">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <p className="text-sm text-muted-foreground">{children}</p>
-    </div>
-    <div>{action}</div>
-  </div>
-);
 
 const useConnectDemo = () => {
   const open = useOpenConnectedSource();
@@ -125,45 +102,61 @@ export const TryDemoMenu = ({
 };
 
 /**
- * A workspace's first source, offered while it has none. A demo stays when a database of the
- * workspace's own is connected later. `onConnect`: opens the connect dialog.
+ * A workspace's first source, offered while it has none: its own database, or a demo, which stays
+ * when one is connected later. `onConnect`: opens the connect dialog.
  */
 export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
+  const mayUseDemo = useMayCall(["dataSources", "connectDemo"]);
   const { choices, resolve } = useSourceForms();
+  const connect = useConnectDemo();
   const { demos } = sources.data;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ChoiceCard
-          icon="database"
-          title={`Connect ${resolve(null)?.title ?? "your database"}`}
-          action={
-            <Button disabled={!mayConnect || choices.length === 0} onClick={onConnect}>
-              Connect
-            </Button>
-          }
-        >
-          Every table becomes browsable and editable in place: rows are read live, never copied.
-        </ChoiceCard>
-        <ChoiceCard
-          icon="layout-template"
-          title="Try a demo"
-          action={
-            demos.length > 0 ? (
-              <TryDemoMenu demos={demos} />
-            ) : (
-              <p className="text-xs text-muted-foreground">This server has no demo databases.</p>
-            )
-          }
-        >
-          Real public data, such as power plants, city requests or rocket launches, in a database of
-          this workspace&apos;s own, set up with its template. It stays when you connect yours.
-        </ChoiceCard>
+    <div className="flex flex-col gap-7">
+      <div className="flex flex-wrap items-center gap-4 raised p-5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-(--control-radius) bg-fill-hover text-muted-foreground">
+          <Icon name="database" className="size-4" />
+        </span>
+        <div className="min-w-52 flex-1">
+          <h2 className="text-(length:--ui-text) font-medium">
+            Connect {resolve(null)?.title ?? "your database"}
+          </h2>
+          <p className="text-xs text-muted-foreground">Your tables are read live, never copied.</p>
+        </div>
+        <Button disabled={!mayConnect || choices.length === 0} onClick={onConnect}>
+          Connect
+        </Button>
       </div>
+      {demos.length > 0 ? (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-xs font-medium text-muted-foreground">Or start with a demo</h2>
+          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {demos.map((demo) => (
+              <li key={demo.id}>
+                <button
+                  type="button"
+                  aria-busy={connect.isPending && connect.variables.demo === demo.id}
+                  disabled={!mayUseDemo || connect.isPending}
+                  className={CHOICE_TILE}
+                  onClick={() => {
+                    connect.mutate({ demo: demo.id, workspace });
+                  }}
+                >
+                  <ChoiceFace
+                    description={demo.description}
+                    icon={demo.icon}
+                    pending={connect.isPending && connect.variables.demo === demo.id}
+                    title={demo.title}
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {mayConnect ? null : (
         <AdminOnlyNote>Only workspace owners and admins can connect a database.</AdminOnlyNote>
       )}

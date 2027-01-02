@@ -32,6 +32,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "#/components/app/page-header.tsx";
+import { useShellFrame } from "#/components/app/shell-frame.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 
 interface FixLink {
@@ -175,7 +176,8 @@ const TOOLBAR = "flex shrink-0 items-center border-b ps-6 pe-3.5 max-md:px-3 max
 /**
  * A records page's header: the object, the count its view type gives, the object's views beside
  * them, plugin actions, Import and Seed under More, and the type's "Add"; then the view's controls
- * (the children) in a row of their own.
+ * (the children) in a row of their own. With the page alone that is one row: the object, the
+ * controls and a quieter "Add".
  */
 export const ViewHeader = ({
   add,
@@ -187,52 +189,57 @@ export const ViewHeader = ({
   onRunAction,
   onSeed,
   views,
-}: ViewHeaderProps) => (
-  <>
-    <PageHeader
-      icon={<Icon name={object.icon} />}
-      tab={{ icon: object.icon, path: `/objects/${object.slug}`, title: object.labelPlural }}
-      title={
-        <span className="flex items-center gap-2.5">
-          {object.labelPlural}
-          {hasContent(count) ? (
-            <span className="flex items-center gap-2.5 font-normal tracking-normal text-subtle-foreground tabular-nums">
-              <span
-                aria-hidden="true"
-                className="h-4 w-px shrink-0 bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
-              />
-              {count}
-            </span>
-          ) : null}
-          <ReadOnlyBadge object={object} />
-        </span>
-      }
-      actions={
-        <>
-          <SetKeyLink object={object} />
-          <MoreMenu
-            objectActions={objectActions}
-            onImport={onImport}
-            onRunAction={onRunAction}
-            onSeed={onSeed}
-          />
-          {add ? (
-            <Button
-              size="sm-to-icon"
-              loading={add.pending}
-              onClick={() => {
-                add.onClick();
-              }}
-            >
-              <PlusIcon />
-              <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
-            </Button>
-          ) : null}
-        </>
-      }
-    >
-      {views}
-    </PageHeader>
-    {hasContent(children) ? <div className={TOOLBAR}>{children}</div> : null}
-  </>
-);
+}: ViewHeaderProps) => {
+  const framed = useShellFrame() === "editor";
+
+  return (
+    <>
+      <PageHeader
+        icon={<Icon name={object.icon} />}
+        tab={{ icon: object.icon, path: `/objects/${object.slug}`, title: object.labelPlural }}
+        title={
+          <span className="flex items-center gap-2.5">
+            {object.labelPlural}
+            {hasContent(count) ? (
+              <span className="flex items-center gap-2.5 font-normal tracking-normal text-subtle-foreground tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-px shrink-0 bg-border [&:has(+[data-slot=data-grid-row-count]:empty)]:hidden"
+                />
+                {count}
+              </span>
+            ) : null}
+            <ReadOnlyBadge object={object} />
+          </span>
+        }
+        actions={
+          <>
+            <SetKeyLink object={object} />
+            <MoreMenu
+              objectActions={objectActions}
+              onImport={onImport}
+              onRunAction={onRunAction}
+              onSeed={onSeed}
+            />
+            {add ? (
+              <Button
+                size="sm-to-icon"
+                variant={framed ? "default" : "secondary"}
+                loading={add.pending}
+                onClick={() => {
+                  add.onClick();
+                }}
+              >
+                <PlusIcon />
+                <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {framed ? views : children}
+      </PageHeader>
+      {framed && hasContent(children) ? <div className={TOOLBAR}>{children}</div> : null}
+    </>
+  );
+};

@@ -40,11 +40,12 @@ the [glossary](./glossary.md)'s.
   keep their forms: an agent can't widen its own access, so those tools are excluded.
 - **The chat bar is the base of the app** (1 Jan 2027): one bar at the bottom center of every page,
   always there, and what's behind it changes with what the person wants. It replaces the copilot's
-  side panel. Being built, in this order: the bar, over today's layout; then the start.
+  side panel.
 - **Data and view are picked apart** (1 Jan 2027): connect a database or a demo, then pick a view on
   top of it, and change either later without the other. A view that doesn't fit the data isn't
   shown, with no note on what it needs. The rail, sidebars and tabs stay, as one of the views: an
-  SQL editor.
+  SQL editor. Which of the two shows, the page alone or the editor around it, is the shell layout's
+  `frame`: a layer like any other, so the server draws the right one and an agent can set it.
 - **Cloud first.** Multiplayer, background agents, automations and approvals need a server. A
   database only a tailnet reaches is a local source behind a bridge, best on an always-on machine
   in that network; statements aren't routed through each viewer's own computer.

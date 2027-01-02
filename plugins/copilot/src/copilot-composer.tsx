@@ -39,6 +39,8 @@ export const acceptsSend = (status: ComposerStatus) =>
   status.kind === "ready" || (status.kind === "running" && !status.sending);
 
 export interface BarSizeProps {
+  /** The host's views and data button. */
+  menu: ReactNode;
   onSizeChange: (size: BarSize) => void;
   size: BarSize;
 }
@@ -69,7 +71,11 @@ const BarButton = ({
   </Tooltip>
 );
 
-const SizeButtons = ({ onNew, onSizeChange, size }: BarSizeProps & { onNew?: () => void }) => {
+const SizeButtons = ({
+  onNew,
+  onSizeChange,
+  size,
+}: Omit<BarSizeProps, "menu"> & { onNew?: () => void }) => {
   const hint = useHotkeyLabel("Mod+J");
   const folded = size === "folded";
 
@@ -163,6 +169,7 @@ export const CopilotComposer = ({
   addon,
   draft = "",
   inputRef,
+  menu,
   onSend,
   onSizeChange,
   size,
@@ -202,7 +209,12 @@ export const CopilotComposer = ({
           {addon}
         </div>
       )}
-      <InputGroup variant="bare" data-disabled={off} className="items-end gap-1 p-2">
+      <InputGroup
+        variant="bare"
+        data-disabled={off}
+        className="items-end gap-1 p-2 [&_button]:my-0.5 touch:[&_button]:my-1"
+      >
+        {menu}
         <InputGroupTextarea
           ref={inputRef}
           aria-label="Message the copilot"
@@ -215,7 +227,7 @@ export const CopilotComposer = ({
             setValue(event.target.value);
           }}
           onKeyDown={onKeyDown}
-          className="max-h-40 min-h-(--control) placeholder:truncate px-2 py-1 touch:py-2"
+          className="max-h-40 min-h-(--control) placeholder:truncate px-2 py-1.5 touch:py-2"
         />
         <SizeButtons onNew={thread?.onNew} size={size} onSizeChange={onSizeChange} />
         {status.kind === "running" ? (

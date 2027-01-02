@@ -7,9 +7,11 @@ import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/
 import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { Button } from "@repo/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { cn } from "cn";
 import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useShellFrame } from "#/components/app/shell-frame.ts";
 import { AutomateObjectButton } from "#/components/automations/automate-object-button.tsx";
 import { JustMeChip } from "#/components/layout/just-me-chip.tsx";
 import { PluginSetupNotice } from "#/plugin-host/plugin-setup-notice.tsx";
@@ -129,6 +131,10 @@ const ObjectJobs = () => <ActiveJobs object={useViewHost().props.object} />;
 
 const ObjectAutomate = () => <AutomateObjectButton object={useViewHost().props.object.slug} />;
 
+/**
+ * With the page alone, a sort only once it's on, and no way to automate: both can be asked for in
+ * the chat bar.
+ */
 export const ViewToolbar = ({
   assist,
   children,
@@ -148,9 +154,15 @@ export const ViewToolbar = ({
   sorts,
 }: ViewToolbarProps) => {
   const { mine, pending, reset, saveForEveryone } = customization;
+  const framed = useShellFrame() === "editor";
 
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex-nowrap">
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-1.5 md:flex-nowrap",
+        framed ? "flex-wrap" : "max-md:*:shrink-0 max-sm:*:data-[slot=input-group]:w-44",
+      )}
+    >
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
       <DataGridFilterMenu
         assist={assist}
@@ -166,7 +178,9 @@ export const ViewToolbar = ({
           }}
         />
       ) : null}
-      <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
+      {framed || sorts.length > 0 ? (
+        <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
+      ) : null}
       {mine.includes("sorts") ? (
         <YoursMarker
           part="sort"
@@ -178,7 +192,7 @@ export const ViewToolbar = ({
       {children}
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
-        <ObjectAutomate />
+        {framed ? <ObjectAutomate /> : null}
         <PluginSetupNotice plugins={setupPlugins} />
         <ViewSaveChip
           mine={mine}

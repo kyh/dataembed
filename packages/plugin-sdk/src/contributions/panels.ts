@@ -4,7 +4,7 @@ import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
 import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
 import type { ComponentBinding } from "./base.ts";
@@ -49,6 +49,8 @@ export interface PlaceContexts {
   bar: {
     /** What `askCopilot` put in a new thread's box, or null; each ask mounts the panel afresh. */
     asked: string | null;
+    /** The host's button for the views and data, which the panel draws first in the bar's row. */
+    menu: ReactNode;
     /** The host folds it too, when the page is pressed or by the shortcut. */
     onSizeChange: (size: BarSize) => void;
     size: BarSize;

@@ -3,7 +3,6 @@
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import { Icon } from "@repo/ui/components/icon";
 import { Kbd } from "@repo/ui/components/kbd";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { cn } from "cn";
@@ -15,7 +14,7 @@ import { useLayoutEditorContext } from "#/components/layout/layout-editor.tsx";
 import { SectionPanel, shownSections } from "#/components/layout/layout-place.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
-import { SidebarEditor, SidebarSectionsSkeleton } from "./app-sidebar.tsx";
+import { SidebarEditor } from "./app-sidebar.tsx";
 import { useOpenCommandMenu } from "./command-menu.tsx";
 import { railLinkClassName } from "./nav-link.tsx";
 import { NavStyleContext } from "./nav-style-context.ts";
@@ -180,33 +179,6 @@ export const ShellSidebar = ({ user, variant }: ShellSidebarProps) => {
       inert={hidden}
       className={SHELL_SIDEBAR_COLUMN}
     >
-      {body}
-    </aside>
-  );
-};
-
-/** The rail and sidebar's shape while the shell's layout loads. */
-export const ShellSidebarSkeleton = ({ variant }: { variant: ShellSidebarProps["variant"] }) => {
-  const body = (
-    <>
-      <div className={RAIL}>
-        <div className={HEAD_ROW}>
-          <Skeleton className="size-5 rounded-sm" />
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className={cn(HEAD_ROW, "pl-3")}>
-          <Skeleton className="h-4 w-20" />
-        </div>
-        <SidebarSectionsSkeleton />
-      </div>
-    </>
-  );
-
-  return variant === "sheet" ? (
-    <div className="flex min-h-0 flex-1">{body}</div>
-  ) : (
-    <aside data-sidebar="" className={SHELL_SIDEBAR_COLUMN}>
       {body}
     </aside>
   );

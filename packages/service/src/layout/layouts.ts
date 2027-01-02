@@ -224,6 +224,7 @@ const toLayout = ({ contributions, parseOptions, target, themes }: OpenTarget, l
   return {
     contributions,
     diagnostics: resolved.diagnostics,
+    frame: resolved.frame,
     layers: { everyone: layer("everyone"), me: layer("me") },
     object:
       target.object === null
@@ -448,12 +449,16 @@ const checkedItems = (opened: OpenTarget, items: LayoutDoc["items"]) => {
 
 /**
  * Sets everyone's arrangement of a page to a document's. Given sections replace everyone's whole
- * arrangement, theme included; a theme alone changes only the theme.
+ * arrangement, frame and theme included; either alone changes only itself.
  */
 export const replaceEveryoneLayout = async (
   workspace: ConfigWriter,
   input: LayoutTarget,
-  { sections, theme }: { sections?: Pick<LayoutDoc, "items" | "order">; theme?: string },
+  {
+    frame,
+    sections,
+    theme,
+  }: Pick<LayoutDoc, "frame" | "theme"> & { sections?: Pick<LayoutDoc, "items" | "order"> },
   executor: DbExecutor = db,
 ) => {
   const page = await pageOf(workspace, input, executor);
@@ -468,7 +473,12 @@ export const replaceEveryoneLayout = async (
   const values = {
     ...(sections !== undefined &&
       layoutValuesOf({ items: checkedItems(opened, sections.items), order: sections.order })),
-    ...(theme !== undefined && layoutValuesOf({ items: {}, order: {}, theme })),
+    ...layoutValuesOf({
+      items: {},
+      order: {},
+      ...(frame !== undefined && { frame }),
+      ...(theme !== undefined && { theme }),
+    }),
   };
 
   return await executor.transaction(

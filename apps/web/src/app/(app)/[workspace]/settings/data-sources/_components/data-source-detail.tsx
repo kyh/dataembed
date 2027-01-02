@@ -23,6 +23,7 @@ import { ErrorState } from "#/components/app/error-state.tsx";
 import { GivePasswordButton } from "#/components/app/give-password.tsx";
 import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import { ConnectSourceDialog } from "#/components/data-sources/connect-source-dialog.tsx";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
 import { SettingsBackLink, SettingsPage } from "#/components/settings/settings-page.tsx";
 import { useSyncDataSource } from "#/hooks/use-sync-data-source.ts";
@@ -32,7 +33,6 @@ import { appRegistry } from "#/plugin-host/registry.ts";
 import { STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
 
 import { BridgeState } from "./bridge-state.tsx";
-import { ConnectSourceDialog } from "./connect-source-dialog.tsx";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (

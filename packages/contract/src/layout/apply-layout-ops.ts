@@ -50,6 +50,7 @@ const normalized = (doc: LayoutDoc) => {
   return {
     items,
     order,
+    ...(doc.frame !== undefined && { frame: doc.frame }),
     ...(doc.theme !== undefined && { theme: doc.theme }),
   };
 };
@@ -63,6 +64,7 @@ const withoutSection = (doc: LayoutDoc, id: string) => {
 
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
+    frame: doc.frame,
     order,
     theme: doc.theme,
   });
@@ -202,6 +204,17 @@ const pickTheme = (
       );
 };
 
+const pickFrame = (
+  input: ApplyLayoutOpsInput,
+  doc: LayoutDoc,
+  op: Extract<LayoutOp, { op: "frame" }>,
+) =>
+  input.surface === "shell"
+    ? ({ doc: { ...doc, frame: op.frame }, ok: true } satisfies AppliedOps)
+    : refused(
+        `A frame is the whole app's: pick it on the shell, not ${SURFACE_NAMES[input.surface]}.`,
+      );
+
 const withoutPick = (doc: LayoutDoc, id: string) => {
   if (doc.theme === id) {
     const { theme: _dropped, ...rest } = doc;
@@ -217,9 +230,16 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
     return pickTheme(input, doc, op);
   }
 
+  if (op.op === "frame") {
+    return pickFrame(input, doc, op);
+  }
+
   if (op.op === "reset") {
     if (op.id === undefined) {
-      return { doc: EMPTY_LAYOUT_DOC, ok: true } satisfies AppliedOps;
+      return {
+        doc: { ...EMPTY_LAYOUT_DOC, ...(doc.frame !== undefined && { frame: doc.frame }) },
+        ok: true,
+      } satisfies AppliedOps;
     }
 
     const unpicked = withoutPick(doc, op.id);

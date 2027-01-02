@@ -77,6 +77,7 @@ const LAYOUT: Layout = {
     },
     { occupant: null, sections: [], place: "record.tabs" },
   ],
+  frame: null,
   surface: "record",
   theme: null,
   themes: [],

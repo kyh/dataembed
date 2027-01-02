@@ -1,7 +1,5 @@
-import { mayCall } from "@repo/contract/procedure-access";
-import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { requireMember } from "#/auth/require-member.ts";
@@ -16,19 +14,13 @@ export const metadata: Metadata = {
 const HomeContent = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
+  prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.activity.feed.queryOptions({ input: { workspace } }));
 
-  const [summary] = await Promise.all([
+  await Promise.all([
     requireMember(workspace, workspacePath(workspace)),
     prefetchLayoutSettled({ surface: "home", workspace }),
   ]);
-
-  if (
-    summary.dataSourceCount === 0 &&
-    mayCall(["dataSources", "connect"], summary.workspace.role)
-  ) {
-    redirect(settingsHref(workspace, "data-sources"));
-  }
 
   return (
     <HydrateClient>

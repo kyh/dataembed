@@ -85,6 +85,10 @@ const announcementOf = (op: LayoutOp, layout: Layout) => {
     return op.id === undefined ? "Layout reset" : `${titleIn(layout)(op.id)} reset`;
   }
 
+  if (op.op === "frame") {
+    return op.frame === "editor" ? "Editor shown" : "Editor hidden";
+  }
+
   const title = titleIn(layout)(op.id);
 
   switch (op.op) {

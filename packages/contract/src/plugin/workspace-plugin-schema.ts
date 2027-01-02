@@ -356,7 +356,12 @@ export const workspacePluginSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
-  pages: z.array(storedPageSchema.extend({ body: bodySummary })),
+  pages: z.array(
+    storedPageSchema.extend({
+      body: bodySummary,
+      objects: z.array(z.string()).describe("Slugs of the objects its spec reads, if it names any"),
+    }),
+  ),
   panels: z.array(z.object({ ...panelDeclarationFields, body: bodySummary })),
   actions: z.array(workspaceActionSchema),
   instructions: z.string().nullable(),

@@ -125,7 +125,7 @@ const layoutEntriesOf = async (workspace: WorkspaceContext, schemas: readonly Sc
     pages.map(async (page) => ({ doc: await everyoneLayoutOf(workspace, page), page })),
   );
 
-  const theme = docs.find(({ page }) => page.surface === "shell")?.doc.theme;
+  const shell = docs.find(({ page }) => page.surface === "shell")?.doc;
 
   const layouts = docs.flatMap(({ doc, page }) =>
     Object.keys(doc.items).length === 0 && Object.keys(doc.order).length === 0
@@ -139,7 +139,7 @@ const layoutEntriesOf = async (workspace: WorkspaceContext, schemas: readonly Sc
         ],
   );
 
-  return { layouts, theme };
+  return { frame: shell?.frame, layouts, theme: shell?.theme };
 };
 
 const pluginEntriesOf = async (workspaceId: string) => {
@@ -170,7 +170,7 @@ export const exportWorkspaceDocument = async (workspace: WorkspaceContext) => {
     rows.map(({ id }) => id),
   );
 
-  const [viewEntries, { layouts, theme }, plugins] = await Promise.all([
+  const [viewEntries, { frame, layouts, theme }, plugins] = await Promise.all([
     viewEntriesOf(workspace.workspaceId, schemas),
     layoutEntriesOf(workspace, schemas),
     pluginEntriesOf(workspace.workspaceId),
@@ -179,6 +179,7 @@ export const exportWorkspaceDocument = async (workspace: WorkspaceContext) => {
   return workspaceDocumentSchema.parse({
     fields: fieldEntriesOf(schemas),
     format: WORKSPACE_DOCUMENT_FORMAT,
+    ...(frame !== undefined && { frame }),
     layouts,
     objects: objectEntriesOf(schemas),
     plugins,
@@ -360,21 +361,22 @@ const applyLayouts = async (
         ...(layout.object !== undefined && { object: layout.object }),
         surface: layout.surface,
       } satisfies LayoutTarget,
-      theme: layout.surface === "shell" ? document.theme : undefined,
+      ...(layout.surface === "shell" && { frame: document.frame, theme: document.theme }),
     })),
-    ...(shell || document.theme === undefined
+    ...(shell || (document.theme === undefined && document.frame === undefined)
       ? []
       : [
           {
             sections: undefined,
             target: { surface: "shell" } satisfies LayoutTarget,
+            frame: document.frame,
             theme: document.theme,
           },
         ]),
   ];
 
-  const written = await runInOrder(pages, async ({ sections, target, theme }) => {
-    const { activityIds } = await replaceEveryoneLayout(workspace, target, { sections, theme }, tx);
+  const written = await runInOrder(pages, async ({ target, ...everyone }) => {
+    const { activityIds } = await replaceEveryoneLayout(workspace, target, everyone, tx);
 
     return activityIds;
   });

@@ -155,6 +155,11 @@ The shell's exclusive place `bar`, at the bottom center of every page; the copil
 its conversation unfolds over the page from there. Folded, a few lines (`peek`) or `full`.
 _Avoid_: side panel, beside, dock, prompt box
 
+**Shell frame**:
+What shows around the page: `page`, nothing but the chat bar, or `editor`, the rail, sidebars and
+tabs. A person picks it by picking a view: the SQL editor brings the editor, any other the page.
+_Avoid_: mode, chrome, full screen
+
 **Record sheet**:
 A record's page in a sheet over the current page, opened by a plain click on a link to it. Back or
 another page closes it; a reload opens the full page.

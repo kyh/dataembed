@@ -71,6 +71,7 @@ const NewThread = ({
   composerRef,
   draft,
   list,
+  menu,
   onSend,
   onSizeChange,
   onStarted,
@@ -151,6 +152,7 @@ const NewThread = ({
         }
         draft={draft}
         inputRef={composerRef}
+        menu={menu}
         onSend={start}
         status={startStatus(unavailable, starting.isPending)}
         size={size}
@@ -162,7 +164,7 @@ const NewThread = ({
 
 export const CopilotDock = ({ context }: PanelProps<"bar">) => {
   const { orpc, slug } = useHost();
-  const { onSizeChange, size } = context;
+  const { menu, onSizeChange, size } = context;
   const [view, setView] = useState<"chat" | "history">("chat");
   const [draft, setDraft] = useState(context.asked);
 
@@ -222,6 +224,7 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
           composerRef={composer}
           first={startedActive?.first ?? null}
           list={list}
+          menu={menu}
           size={size}
           thread={active}
           onSizeChange={onSizeChange}
@@ -252,6 +255,7 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
         composerRef={composer}
         draft={draft ?? ""}
         list={list}
+        menu={menu}
         size={size}
         unavailable={threads.data.unavailable}
         onSend={() => {

@@ -13,6 +13,7 @@ import {
   bindingKeysOf,
   childNodesOf,
   defaultFilterValuesOf,
+  objectsNamedIn,
   resolveInput,
   resolveInputOrMissing,
   UI_SPEC_LIMITS,
@@ -729,6 +730,25 @@ describe("rows nodes", () => {
       [],
     );
   });
+});
+
+const readingOf = (object: string) => ({ input: { object }, procedure: "records.list" });
+
+test("a stored spec's objects are those its data names, once each; none where it names none", () => {
+  assert.deepEqual(
+    objectsNamedIn({
+      data: {
+        late: readingOf("launches"),
+        sites: readingOf("sites"),
+        sql: { input: { query: "select 1" }, procedure: "sql.query" },
+        won: readingOf("launches"),
+      },
+      root: {},
+    }),
+    ["launches", "sites"],
+  );
+  assert.deepEqual(objectsNamedIn({ root: {} }), []);
+  assert.deepEqual(objectsNamedIn(null), []);
 });
 
 describe("bindingKeysOf", () => {

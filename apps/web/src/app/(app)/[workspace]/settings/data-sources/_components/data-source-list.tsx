@@ -15,14 +15,21 @@ import { useState } from "react";
 
 import { pastedConnection } from "#/components/app/desktop-connection-link.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
+import {
+  ConnectChoice,
+  TryDemoMenu,
+  useOpenConnectedSource,
+} from "#/components/data-sources/connect-choice.tsx";
+import {
+  ConnectSourceDialog,
+  useSourceForms,
+} from "#/components/data-sources/connect-source-dialog.tsx";
 import { SettingsPage } from "#/components/settings/settings-page.tsx";
 import { orpc } from "#/orpc/client.ts";
 import { appRegistry } from "#/plugin-host/registry.ts";
 import { STORED_SOURCE_TYPE } from "#/plugin-host/source-forms.ts";
 
 import { BridgeList } from "./bridge-list.tsx";
-import { ConnectChoice, TryDemoMenu, useOpenConnectedSource } from "./connect-choice.tsx";
-import { ConnectSourceDialog, useSourceForms } from "./connect-source-dialog.tsx";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges.tsx";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {

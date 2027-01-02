@@ -10,26 +10,36 @@ Dataembed is **invite-only** for now. Join the [waitlist](/waitlist); you get an
 
 An **invitation** to a workspace skips the waitlist: sign up with the address it was sent to ([how](./team-and-workspaces.mdx#invite-people)).
 
-There are no passwords. Sign up with your name and email, or with Claude where the deployment has it: we email you a 6-digit code, and entering it signs you in. A code works for 5 minutes and for three tries; **Resend code** sends a new one. Signing in later is the same: your email, then the code. Where the deployment sends no email, there's no code; sign in with Claude if it's configured, or ask whoever runs the deployment if it isn't. Signing up creates your own workspace, _"&lt;your name&gt;'s workspace"_, with you as its owner. It starts empty. To change your name later, open **Settings → Account** (or **Account** in the workspace menu at the top of the rail): it's the same in every workspace you're in.
+There are no passwords. Sign up with your name and email, or with Claude where the deployment has it: we email you a 6-digit code, and entering it signs you in. A code works for 5 minutes and for three tries; **Resend code** sends a new one. Signing in later is the same: your email, then the code. Where the deployment sends no email, there's no code; sign in with Claude if it's configured, or ask whoever runs the deployment if it isn't. Signing up creates your own workspace, _"&lt;your name&gt;'s workspace"_, with you as its owner. It starts empty. To change your name later, open **Settings → Account** (or **Account** in the workspace menu): it's the same in every workspace you're in.
 
 ## Connect your data
 
-An empty workspace opens on **Settings → Data sources** for owners and admins:
+An empty workspace opens on **Connect your data** for owners and admins:
 
 - **Connect PostgreSQL**: your own database. Every table of the schemas you list becomes an object, read and written in place. See [Data sources](./data-sources.mdx).
-- **Try a demo**: real public data (power plants, city requests, food recalls, startup grants, rocket launches or economies) in a database of this workspace's own, set up with its template. Change anything; it stays when you connect your own database later.
+- **Start with a demo**: real public data (power plants, city requests, food recalls, startup grants, rocket launches or economies) in a database of this workspace's own, set up with its template. Change anything; it stays when you connect your own database later.
 
 Members see the home page, which says an owner or admin connects the data.
 
-## A tour
+## Pick a view
+
+Once there's data, **Home** is **Pick a view**: choose the data at the top, then how to see it. It offers the pages your plugins add about it, the views saved for that data, the view types that fit it (a calendar needs a date, a board a select) and the **SQL editor**. One that doesn't fit isn't listed. **Describe your own** asks the copilot to build one.
+
+The view then fills the window, over the chat bar. The bar's first button, named for the view you're in, changes the data or the view without the other, and leads to **All views**, **Search**, **Settings** and the **workspace menu** (members, another workspace, your account, the theme and sign out).
+
+- **An object** (`/<workspace>/objects/<object>`) shows its records in a view: a table, a board or a chart. In a table, click a cell to edit it; select records to act on several. See [Objects and fields](./objects-and-fields.mdx).
+- **A record** opens in a sheet from any link to it; links inside stack, and Escape steps back. Its page shows its fields, the records that reference it and its **Activity**.
+- **Settings**: **General** (name, delete), **Appearance** (theme), **Members**, **Data sources**, **Objects**, **Plugins**, **AI & agents** (your own agents, API keys, approvals), **Public links**, **Account** (your name).
+- **⌘K** / **Ctrl+K** searches records, pages and actions from anywhere. **?**, when you aren't typing in a field, lists the keyboard shortcuts; so does **Keyboard shortcuts** in **⌘K**.
+
+## The SQL editor
+
+Pick **SQL editor** and the window fills in around the page, on every page, until you pick another view:
 
 - **Home** lists your objects, a **Get started** checklist (connect your database, turn on plugins, connect your agent, invite your team) and **Recent activity**, with **Undo** on each change you may undo.
 - **The rail** down the left edge has the **workspace menu** at its top (settings, members, another workspace, your account, the theme and sign out), then **Home** and a button for each sidebar: **Objects**, **Pages**, **SQL** and **Settings**. A button opens its sidebar beside the rail, one at a time; the one for the page you're on opens by itself. **Customize sidebar** and **Search** (**⌘K** / **Ctrl+K**: records, pages and actions) are at the rail's foot. **⌘\\** / **Ctrl+\\** hides and shows the rail and sidebar together.
 - **The tab strip** across the top keeps a tab for each page you open: click one to go back to where you left it, **×** to close it, **+** to open another. Back and forward are beside it.
-- **?**, when you aren't typing in a field, lists the keyboard shortcuts; so does **Keyboard shortcuts** in **⌘K**.
-- **An object** (`/<workspace>/objects/<object>`) shows its records in a view: a table, a board or a chart. In a table, click a cell to edit it; select records to act on several; **Import** and **Export** are in the toolbar. See [Objects and fields](./objects-and-fields.mdx).
-- **A record** opens in a sheet from any link to it; links inside stack, and Escape steps back. Its page shows its fields, the records that reference it and its **Activity**.
-- **Settings**: **General** (name, delete), **Appearance** (theme), **Members**, **Data sources**, **Objects**, **Plugins**, **AI & agents** (your own agents, API keys, approvals), **Public links**, **Account** (your name).
+- **An object's page** has its views as tabs, where you add, rename and delete them, and **Import** under **More actions**.
 
 ## Ask the copilot
 

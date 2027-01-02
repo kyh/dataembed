@@ -543,7 +543,7 @@ const Board = ({
         )}
       </Header>
       {asked.length > 0 ? (
-        <p className="px-4 pb-2 text-xs text-muted-foreground">
+        <p className="px-4 py-2 text-xs text-muted-foreground">
           No new cards: a new {object.labelSingular.toLowerCase()} needs{" "}
           {new Intl.ListFormat("en", { type: "conjunction" }).format(
             asked.map((field) => field.label),
@@ -575,7 +575,10 @@ const Board = ({
       >
         {(cards) => (
           <>
-            <div ref={scroller} className="min-h-0 flex-1 snap-x overflow-x-auto px-4 py-3">
+            <div
+              ref={scroller}
+              className="min-h-0 flex-1 snap-x scroll-px-4 overflow-x-auto px-4 py-3"
+            >
               <KanbanBoard className="h-full w-max min-w-full gap-3">
                 {shown.map((column) => {
                   const key = columnKeyOf(column);

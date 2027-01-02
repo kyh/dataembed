@@ -213,7 +213,7 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
       const { activityIds } = await db.transaction(
         async (tx) =>
           await applyWorkspaceDocument(tx, setupWorkspace(setUp.workspaceId), {
-            document: { ...document, theme: BASE_THEME.id },
+            document: { ...document, frame: "editor", theme: BASE_THEME.id },
           }),
       );
 
@@ -223,6 +223,7 @@ describe("the workspace document", { skip: dbSuiteSkip }, () => {
 
       assert.deepEqual(await exportWorkspaceDocument(setUp.workspace), {
         ...document,
+        frame: "editor",
         theme: BASE_THEME.id,
       });
     } finally {

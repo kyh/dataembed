@@ -18,11 +18,11 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 ## Views
 
-An object's views are tabs in a row under its page's title. Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
+An object's views are listed under the chat bar's first button, and in the [SQL editor](./getting-started.mdx#the-sql-editor) as tabs beside its page's title. Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
 **Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one call to the workspace's model that reads the object's fields and their options, never its records; it counts in the workspace's AI use under **Ask AI filters**, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
 
-The tab's menu:
+The tab's menu, in the SQL editor:
 
 - **Change to** another type (table, board, calendar, chart, documents: each record a card that expands to its fields as JSON), for you;
 - **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted).
@@ -42,7 +42,7 @@ Owners and admins can publish a view as a read-only page anyone with its link ca
 
 ## Page layouts
 
-**Customize** (top of the home page or a record page) or **Customize sidebar** (foot of the rail) puts that layout in edit mode. A record page's layout belongs to its object. Each change saves at once, for you: the toolbar says "Changes save to Just me", with **Undo**, **Reset** (**Reset mine**; **Reset for everyone** for owners and admins), **Save for everyone** (owners and admins) and **Done** (or Escape). Edit mode needs a wider screen.
+**Customize** (top of a record page, or of home in the [SQL editor](./getting-started.mdx#the-sql-editor)) or **Customize sidebar** (foot of its rail) puts that layout in edit mode. A record page's layout belongs to its object. Each change saves at once, for you: the toolbar says "Changes save to Just me", with **Undo**, **Reset** (**Reset mine**; **Reset for everyone** for owners and admins), **Save for everyone** (owners and admins) and **Done** (or Escape). Edit mode needs a wider screen.
 
 Each section's menu, or its drag handle:
 

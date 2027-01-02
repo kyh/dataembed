@@ -304,7 +304,8 @@ and each answers what it changed, for undo.
   the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
   value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
   inject CSS. The shell layout's `theme` path picks one (`resolveTheme`); with none picked, the
-  app wears `BASE_THEME`, which lives in code. There is one frame: the rail and sidebar.
+  app wears `BASE_THEME`, which lives in code. Its `frame` is `page`, the page
+  alone over the chat bar, or `editor`, the rail, sidebars and tabs around it (the SQL editor view).
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
