@@ -17,6 +17,8 @@ import {
 } from "@repo/ui/components/onboarding";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -26,9 +28,11 @@ import { useAskCopilot } from "#/components/chat-bar/use-ask-copilot.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { AppPreview } from "./app-preview.tsx";
+import { bestViews } from "./best-views.ts";
 import { CHOICE_ROW, ChoiceFace, ChoiceItem, ChoiceList } from "./choice-list.tsx";
 import { DATA_PARAM, startingHref, STEP_PARAM, viewsHref } from "./data-param.ts";
 import { useViews } from "./use-views.ts";
+import type { ViewChoice } from "./use-views.ts";
 import { ViewPick } from "./view-pick.tsx";
 import { usePreviewSource, ViewPreview } from "./view-preview.tsx";
 
@@ -37,6 +41,9 @@ const focusTitle = (title: HTMLHeadingElement | null) => {
 };
 
 const ASK = { icon: "sparkles", id: "ask", sketch: "ask", title: "Describe your own" };
+
+const MORE_ROW =
+  "flex w-full items-center justify-center gap-1.5 px-3.5 py-2.5 text-(length:--ui-text) text-muted-foreground transition-colors duration-120 outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset";
 
 const DataPick = ({
   listed,
@@ -104,6 +111,78 @@ const AskChoice = ({
   ) : null;
 };
 
+const ViewChoices = ({
+  creating,
+  looked,
+  noun,
+  offered,
+  onLook,
+}: {
+  creating: boolean;
+  looked: string;
+  noun: string;
+  offered: readonly ViewChoice[];
+  onLook: (id: string | null) => void;
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const { best, more } = bestViews(offered);
+
+  const row = (choice: ViewChoice) => (
+    <ChoiceItem
+      key={choice.id}
+      looked={choice.id === looked}
+      onLook={() => {
+        onLook(choice.id);
+      }}
+    >
+      <ViewPick choice={choice} className={CHOICE_ROW} disabled={creating}>
+        <ChoiceFace
+          description={choice.description}
+          icon={choice.icon}
+          pending={"making" in choice && choice.making}
+          title={choice.title}
+        />
+      </ViewPick>
+    </ChoiceItem>
+  );
+
+  return (
+    <ChoiceList label="Views">
+      {best.map(row)}
+      <AskChoice
+        looked={looked === ASK.id}
+        noun={noun}
+        onLook={() => {
+          onLook(ASK.id);
+        }}
+      />
+      {more.length > 0 ? (
+        <li>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className={MORE_ROW}
+            onClick={() => {
+              setExpanded(!expanded);
+              onLook(null);
+            }}
+          >
+            {expanded ? "Fewer views" : `${String(more.length)} more views`}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0 transition-transform duration-200",
+                expanded && "rotate-180",
+              )}
+            />
+          </button>
+        </li>
+      ) : null}
+      {expanded ? more.map(row) : null}
+    </ChoiceList>
+  );
+};
+
 /** Home with the page alone: what to look at, then how. Only views that fit the data show. */
 export const ViewGallery = () => {
   const workspace = useWorkspaceSlug();
@@ -154,33 +233,13 @@ export const ViewGallery = () => {
         {loading ? (
           <Skeleton className="h-96 rounded-card" />
         ) : (
-          <ChoiceList label="Views">
-            {offered.map((choice) => (
-              <ChoiceItem
-                key={choice.id}
-                looked={choice.id === shown.id}
-                onLook={() => {
-                  setLooked(choice.id);
-                }}
-              >
-                <ViewPick choice={choice} className={CHOICE_ROW} disabled={creating}>
-                  <ChoiceFace
-                    description={choice.description}
-                    icon={choice.icon}
-                    pending={"making" in choice && choice.making}
-                    title={choice.title}
-                  />
-                </ViewPick>
-              </ChoiceItem>
-            ))}
-            <AskChoice
-              looked={shown.id === ASK.id}
-              noun={object?.labelPlural ?? "my data"}
-              onLook={() => {
-                setLooked(ASK.id);
-              }}
-            />
-          </ChoiceList>
+          <ViewChoices
+            creating={creating}
+            looked={shown.id}
+            noun={object?.labelPlural ?? "my data"}
+            offered={offered}
+            onLook={setLooked}
+          />
         )}
       </OnboardingMain>
       <OnboardingPreview>
