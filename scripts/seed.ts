@@ -1,10 +1,9 @@
 import { db } from "@repo/db/drizzle-client";
-
-import { getAuth } from "./auth/auth.ts";
-import { mintSignInCode } from "./auth/sign-in-code.ts";
-import { connectDemo } from "./data-source/data-sources.ts";
-import { approveAddress } from "./waitlist/waitlist.ts";
-import { sessionWorkspace } from "./workspace/workspace-context.ts";
+import { getAuth } from "@repo/service/auth/auth";
+import { mintSignInCode } from "@repo/service/auth/sign-in-code";
+import { connectDemo } from "@repo/service/data-source/data-sources";
+import { approveAddress } from "@repo/service/waitlist/waitlist";
+import { sessionWorkspace } from "@repo/service/workspace/workspace-context";
 
 const DEV_EMAIL = "dev@dataembed.local";
 const DEV_NAME = "Dev User";
@@ -25,7 +24,7 @@ const seed = async () => {
     });
 
     userId = user.id;
-    console.log(`  ✓ created ${DEV_EMAIL} (sign in with a code: pnpm sign-in-code)`);
+    console.log(`  ✓ created ${DEV_EMAIL} (the dev server prints its sign-in code)`);
   }
 
   const membership = await db.query.members.findFirst({ where: { userId } });

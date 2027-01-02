@@ -110,8 +110,8 @@ pnpm bootstrap   # .env, a local Postgres, the schema, the seeded dev user
 pnpm dev:web     # http://localhost:3000
 ```
 
-Sign in as `dev@dataembed.local` with the code `pnpm sign-in-code` prints (development logs the
-emailed one too). `pnpm bootstrap` is safe to re-run: it copies
+Sign in as `dev@dataembed.local` with the code the dev server prints: no email is sent
+without `RESEND_API_KEY`. `pnpm bootstrap` is safe to re-run: it copies
 `.env.example` to `.env` with a fresh `BETTER_AUTH_SECRET`, then `pnpm db:start` runs local
 Supabase as a native process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+),
 with a database for the tests and one for the demos, and writes their URLs into `.env.database`. Elsewhere, point `POSTGRES_URL` at a

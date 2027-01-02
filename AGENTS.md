@@ -90,7 +90,7 @@ Names follow [naming.md](docs/internals/naming.md). The rules most often hit:
 
 ```sh
 pnpm install && pnpm bootstrap --yes   # .env, a local Postgres (no Docker), the schema, the dev user
-pnpm dev:web                           # → localhost:3000/auth/login (not /sign-in), as dev@dataembed.local with `pnpm sign-in-code`
+pnpm dev:web                           # → localhost:3000/auth/login (not /sign-in), as dev@dataembed.local with the code it prints
 pnpm dev:desktop                       # the Mac app's window on the local web app, started too
 ```
 
@@ -281,7 +281,8 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        smoke · agent-smoke
-scripts/e2e/           pnpm e2e: the flows, and the surfaces they run on
+scripts/                 what you run by hand: bootstrap, seed, sign-in code, release, ci:local
+scripts/e2e/             pnpm e2e: the flows, and the surfaces they run on
 apps/desktop/            the Mac app: an Electron shell (windows, navigation, menu, updater; the bridge's relay in a utility process)
 apps/cli/                the `dataembed` command: a command per agent operation, over /api/v1
 apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
@@ -342,6 +343,8 @@ which ships to the browser.
   reads as unset. The server's is `packages/service/src/env.ts`: a new key goes in the schema, `turbo.json` (`globalEnv`, or
   `globalPassThroughEnv` for one the platform sets) and `.env.example` together, or `env.test.ts`
   fails.
+- **Scripts live in the root `scripts/`.** One stays in its workspace only when it is a step of that
+  workspace's own command, or runs on its code and packages.
 - **Node runs the TypeScript.** Every script and every `*.test.ts` runs on plain `node`
   (`node file.ts`, `node --test`): no tsx, no loader, no build step. Type stripping resolves nothing
   for you, so an import names the file: relative and `#/` imports carry `.ts`/`.tsx` (lint and
