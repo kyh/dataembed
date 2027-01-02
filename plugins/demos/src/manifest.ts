@@ -6,7 +6,7 @@ export const manifest = definePluginManifest({
     demos: [
       {
         description:
-          "The large power plants being built across the US: who builds each one and how late it runs. From the U.S. Energy Information Administration.",
+          "Large power plants being built across the US. Who builds each one and how late it runs, from the U.S. Energy Information Administration.",
         icon: "zap",
         id: "power-projects",
         tables: ["developers", "projects", "project_updates"],
@@ -14,7 +14,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "Requests about New York's streets, trees and parks, with a queue to work through. From NYC Open Data.",
+          "Requests about New York's streets, trees and parks. A queue to work through, from NYC Open Data.",
         icon: "map-pin",
         id: "city-requests",
         tables: ["agencies", "requests"],
@@ -22,7 +22,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "The last year's food recalls in the US, the firms behind them and every product. From openFDA.",
+          "Food recalls in the US over the last year. The firms behind them and every product, from openFDA.",
         icon: "megaphone",
         id: "food-recalls",
         tables: ["firms", "recalls", "recalled_products"],
@@ -30,7 +30,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "Research grants to startups, with a board to shortlist them on. From the U.S. National Science Foundation.",
+          "Research grants to startups. A board to shortlist them on, from the U.S. National Science Foundation.",
         icon: "lightbulb",
         id: "startup-awards",
         tables: ["companies", "awards"],
@@ -38,7 +38,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "Every rocket launched to orbit in the last three years, by whom and from where. From Jonathan McDowell's launch catalog.",
+          "Every rocket sent to orbit in three years. Who launched it and from where, from Jonathan McDowell's launch catalog.",
         icon: "chart-line",
         id: "space-launches",
         tables: ["operators", "sites", "launches"],
@@ -46,7 +46,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "The world's economies side by side, and the G20's history since 1960. From the World Bank.",
+          "The world's economies side by side. The G20's history since 1960 too, from the World Bank.",
         icon: "globe",
         id: "world-economy",
         tables: ["countries", "country_years"],

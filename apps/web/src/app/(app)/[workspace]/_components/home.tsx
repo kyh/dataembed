@@ -3,6 +3,14 @@
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { pluralize } from "@repo/contract/text";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import {
+  Onboarding,
+  OnboardingDescription,
+  OnboardingHeader,
+  OnboardingMain,
+  OnboardingPreview,
+  OnboardingTitle,
+} from "@repo/ui/components/onboarding";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
@@ -22,6 +30,7 @@ import {
 import { LayoutPlace, shownSectionIds } from "#/components/layout/layout-place.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
+import { AppPreview } from "#/components/views/app-preview.tsx";
 import { ViewGallery } from "#/components/views/view-gallery.tsx";
 import { orpc } from "#/orpc/client.ts";
 
@@ -29,22 +38,21 @@ const HOME: LayoutTarget = { surface: "home" };
 
 const parseOptions = panelOptionsParser([]);
 
-const TILES = ["a", "b", "c", "d", "e", "f"];
-
 export const HomeSkeleton = () => (
   <>
     <PageTab icon="house" title="Home" />
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-10 md:px-8 md:py-16">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-4 w-56" />
-      </div>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {TILES.map((tile) => (
-          <Skeleton key={tile} className="h-44 rounded-card" />
-        ))}
-      </div>
-    </div>
+    <Onboarding>
+      <OnboardingMain>
+        <div className="mb-7 flex flex-col items-center gap-2.5">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <Skeleton className="h-96 rounded-card" />
+      </OnboardingMain>
+      <OnboardingPreview>
+        <AppPreview icon={null} title={null} />
+      </OnboardingPreview>
+    </Onboarding>
   </>
 );
 
@@ -88,7 +96,23 @@ const Overview = () => {
   );
 };
 
-/** No data yet: connecting some. Then a view to pick; in the editor, the workspace's overview. */
+const NoDataYet = () => (
+  <Onboarding>
+    <OnboardingMain aria-label="No data here yet">
+      <OnboardingHeader>
+        <OnboardingTitle>No data here yet</OnboardingTitle>
+        <OnboardingDescription>
+          Ask an owner or admin to connect a database or a demo.
+        </OnboardingDescription>
+      </OnboardingHeader>
+    </OnboardingMain>
+    <OnboardingPreview>
+      <AppPreview icon={null} title={null} />
+    </OnboardingPreview>
+  </Onboarding>
+);
+
+/** No data yet: connecting some, or whom to ask. Then a view to pick; in the editor, the workspace's overview. */
 export const Home = () => {
   const workspace = useWorkspaceSlug();
   const summary = useSuspenseQuery(orpc.workspaces.get.queryOptions({ input: { workspace } }));
@@ -99,5 +123,9 @@ export const Home = () => {
     return <ConnectStart />;
   }
 
-  return frame === "editor" ? <Overview /> : <ViewGallery />;
+  if (frame === "editor") {
+    return <Overview />;
+  }
+
+  return summary.data.dataSourceCount === 0 ? <NoDataYet /> : <ViewGallery />;
 };

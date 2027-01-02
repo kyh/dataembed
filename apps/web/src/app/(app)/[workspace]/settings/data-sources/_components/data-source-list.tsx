@@ -93,7 +93,8 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
     >
       {empty ? (
         <ConnectChoice
-          onConnect={() => {
+          onConnect={(typed) => {
+            pastedConnection.set(typed);
             setConnecting(true);
           }}
         />

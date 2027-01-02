@@ -276,7 +276,7 @@ page for the area before you change it:
 ## Where code lives
 
 ```
-apps/web/src/app/        routes: (marketing) · (auth) · (operator) · (app)/[workspace] · (docs) · api
+apps/web/src/app/        routes: (marketing) · (auth) · (start) · (operator) · (app)/[workspace] · (docs) · api
 apps/web/agent/          the eve agent: model, instructions, channel, hooks, tools, sandbox
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)

@@ -3,6 +3,7 @@
 import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { isListedPage } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import {
   objectHref,
   pageHref,
@@ -26,7 +27,9 @@ export type ViewChoice = {
   description: string;
   icon: string;
   id: string;
-  /** What its picture draws: see ViewSketch. A view's is its type. */
+  /** Of a view: what it is set to, such as the field its columns are. */
+  options?: JsonObject;
+  /** What its preview draws: see ViewPreview. A view's is its type. */
   sketch: string;
   title: string;
 } & ({ href: `/${string}` } | { make: () => void; making: boolean });
@@ -79,13 +82,14 @@ export const useViews = (objectSlug: string | null) => {
       const { description, icon, title } = declaration;
 
       if (offered.kind === "saved") {
-        const { id, name } = offered.view;
+        const { config, id, name } = offered.view;
 
         return {
           description: name === title ? description : title,
           href: viewHref(workspace, object.slug, id),
           icon,
           id,
+          options: config.options[type],
           sketch: type,
           title: name,
         };
@@ -101,6 +105,7 @@ export const useViews = (objectSlug: string | null) => {
           create.mutate(input);
         },
         making: create.isPending && create.variables.type === type,
+        options: offered.options,
         sketch: type,
         title,
       };

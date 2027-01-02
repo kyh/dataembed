@@ -305,6 +305,13 @@
   box-shadow: var(--edge);
 }
 
+@utility onboarding-glow {
+  background:
+    radial-gradient(40% 70% at 18% 60%, var(--dot-blue), transparent 70%),
+    radial-gradient(40% 70% at 52% 50%, var(--dot-purple), transparent 70%),
+    radial-gradient(40% 70% at 86% 45%, var(--dot-pink), transparent 70%);
+}
+
 /* Affect UI's menu highlight: one wash that slides to the row under the pointer or the keyboard,
    behind the rows of the list this is on. Between two rows the pointer leaves one before the menu
    marks the next, so a hovered row counts until it does, and the wash slides instead of jumping. A

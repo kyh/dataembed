@@ -270,6 +270,7 @@ export const FLOWS = {
     files: [
       "apps/web/src/components/views/view-gallery.tsx",
       "apps/web/src/components/views/use-views.ts",
+      "apps/web/src/components/views/view-preview.tsx",
       "apps/web/src/components/chat-bar/views-menu.tsx",
       "apps/web/src/components/app/shell-frame.ts",
     ],

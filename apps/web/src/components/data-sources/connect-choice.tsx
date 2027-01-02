@@ -13,14 +13,18 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
+import { InputGroupInput } from "@repo/ui/components/input-group";
+import { OnboardingField, OnboardingSubmit } from "@repo/ui/components/onboarding";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { AdminOnlyNote } from "#/components/settings/admin-only-note.tsx";
-import { CHOICE_TILE, ChoiceFace } from "#/components/views/choice-tile.tsx";
-import { viewsHref } from "#/components/views/data-param.ts";
+import { CHOICE_ROW, ChoiceFace, ChoiceItem, ChoiceList } from "#/components/views/choice-list.tsx";
+import { startingHref } from "#/components/views/data-param.ts";
 import { orpc } from "#/orpc/client.ts";
 
 import { useSourceForms } from "./connect-source-dialog.tsx";
@@ -28,7 +32,7 @@ import { useSourceForms } from "./connect-source-dialog.tsx";
 const sourceHref = (workspace: string, objects: readonly DataObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
 
-  return first ? viewsHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
+  return first ? startingHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
 /** Opens a source just connected: the views of its first object, else its page in settings. */
@@ -101,60 +105,126 @@ export const TryDemoMenu = ({
   );
 };
 
+const firstSentence = (description: string) =>
+  description.split(". ")[0]?.replace(/\.$/u, "") ?? "";
+
+const ConnectionField = ({
+  lit,
+  onConnect,
+}: {
+  lit: boolean;
+  onConnect: (pasted: string | null) => void;
+}) => {
+  const mayConnect = useMayCall(["dataSources", "connect"]);
+  const { choices } = useSourceForms();
+  const [typed, setTyped] = useState("");
+  const connection = typed.trim();
+  const off = !mayConnect || choices.length === 0;
+
+  return (
+    <form
+      className={cn("flex w-full flex-col gap-2.5", lit ? "items-center" : "items-start")}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onConnect(connection === "" ? null : connection);
+      }}
+    >
+      <OnboardingField lit={lit} data-disabled={off}>
+        <InputGroupInput
+          aria-label="Connection string"
+          autoCapitalize="none"
+          autoComplete="off"
+          disabled={off}
+          placeholder="postgresql://user:password@host/db"
+          spellCheck={false}
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+          }}
+        />
+        <OnboardingSubmit aria-label="Connect" disabled={off || connection === ""} />
+      </OnboardingField>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={off}
+        onClick={() => {
+          onConnect(null);
+        }}
+      >
+        Enter the details by hand
+      </Button>
+    </form>
+  );
+};
+
 /**
  * A workspace's first source, offered while it has none: its own database, or a demo, which stays
- * when one is connected later. `onConnect`: opens the connect dialog.
+ * when one is connected later. `onConnect`: opens the connect dialog, on the string typed here if
+ * any. `onLook`: a demo is pointed at or focused. `step`: it stands alone in the middle of a page,
+ * not in settings.
  */
-export const ConnectChoice = ({ onConnect }: { onConnect: () => void }) => {
+export const ConnectChoice = ({
+  onConnect,
+  onLook,
+  step = false,
+}: {
+  onConnect: (pasted: string | null) => void;
+  onLook?: (demo: DemoSummary) => void;
+  step?: boolean;
+}) => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const mayUseDemo = useMayCall(["dataSources", "connectDemo"]);
-  const { choices, resolve } = useSourceForms();
   const connect = useConnectDemo();
   const { demos } = sources.data;
+  const [looked, setLooked] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-col gap-7">
-      <div className="flex flex-wrap items-center gap-4 raised p-5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-(--control-radius) bg-fill-hover text-muted-foreground">
-          <Icon name="database" className="size-4" />
-        </span>
-        <div className="min-w-52 flex-1">
-          <h2 className="text-(length:--ui-text) font-medium">
-            Connect {resolve(null)?.title ?? "your database"}
-          </h2>
-          <p className="text-xs text-muted-foreground">Your tables are read live, never copied.</p>
-        </div>
-        <Button disabled={!mayConnect || choices.length === 0} onClick={onConnect}>
-          Connect
-        </Button>
-      </div>
+    <div className="flex w-full flex-col gap-5">
+      <ConnectionField lit={step} onConnect={onConnect} />
       {demos.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <h2 className="text-xs font-medium text-muted-foreground">Or start with a demo</h2>
-          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {demos.map((demo) => (
-              <li key={demo.id}>
-                <button
-                  type="button"
-                  aria-busy={connect.isPending && connect.variables.demo === demo.id}
-                  disabled={!mayUseDemo || connect.isPending}
-                  className={CHOICE_TILE}
-                  onClick={() => {
-                    connect.mutate({ demo: demo.id, workspace });
+        <section className="flex flex-col gap-2">
+          <h2 className={cn("text-xs text-muted-foreground", step && "text-center")}>
+            Or start with a demo
+          </h2>
+          <ChoiceList label="Demos">
+            {demos.map((demo) => {
+              const pending = connect.isPending && connect.variables.demo === demo.id;
+
+              return (
+                <ChoiceItem
+                  key={demo.id}
+                  looked={looked === demo.id}
+                  onLook={() => {
+                    setLooked(demo.id);
+                    onLook?.(demo);
                   }}
                 >
-                  <ChoiceFace
-                    description={demo.description}
-                    icon={demo.icon}
-                    pending={connect.isPending && connect.variables.demo === demo.id}
-                    title={demo.title}
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
+                  <button
+                    type="button"
+                    aria-busy={pending}
+                    aria-disabled={connect.isPending}
+                    disabled={!mayUseDemo}
+                    className={CHOICE_ROW}
+                    onClick={() => {
+                      if (!connect.isPending) {
+                        connect.mutate({ demo: demo.id, workspace });
+                      }
+                    }}
+                  >
+                    <ChoiceFace
+                      description={firstSentence(demo.description)}
+                      icon={demo.icon}
+                      pending={pending}
+                      title={demo.title}
+                    />
+                  </button>
+                </ChoiceItem>
+              );
+            })}
+          </ChoiceList>
         </section>
       ) : null}
       {mayConnect ? null : (
