@@ -541,110 +541,6 @@
                       ]
                     }
                   },
-                  "byMonth": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "recall"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "recall.classification"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "risk"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "recall.reported_on"
-                          },
-                          "bucket": "month"
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
-                  "byRisk": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "recall"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "recall.classification"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "risk"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "recall.classification"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
-                  "byHazard": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "recall"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "recall.classification"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "risk"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "recall.hazard"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
                   "flow": {
                     "procedure": "records.aggregate",
                     "input": {
@@ -681,43 +577,6 @@
                           "fn": "count"
                         }
                       ]
-                    }
-                  },
-                  "byState": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "recall"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "recall.classification"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "risk"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "recall.state"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
                     }
                   },
                   "latest": {
@@ -766,121 +625,69 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
-                    {
-                      "type": "stack",
-                      "direction": "horizontal",
-                      "gap": "sm",
-                      "children": [
-                        {
-                          "type": "selectFilter",
-                          "name": "risk",
-                          "label": "Risk",
-                          "style": "chips",
-                          "options": [
-                            {
-                              "label": "Class I",
-                              "value": "Class I"
-                            },
-                            {
-                              "label": "Class II",
-                              "value": "Class II"
-                            },
-                            {
-                              "label": "Class III",
-                              "value": "Class III"
-                            }
-                          ]
-                        }
-                      ]
-                    },
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "kpis",
                       "items": [
                         {
-                          "label": "Recalls",
+                          "label": "Class I, still ongoing",
                           "value": {
-                            "$data": "all",
+                            "$data": "serious",
                             "path": "rows.0.measure1"
                           }
                         },
                         {
-                          "label": "Products recalled",
-                          "value": {
-                            "$data": "all",
-                            "path": "rows.0.measure2"
-                          },
-                          "format": "number"
-                        },
-                        {
-                          "label": "Still ongoing",
+                          "label": "Ongoing",
                           "value": {
                             "$data": "ongoing",
                             "path": "rows.0.measure1"
                           }
                         },
                         {
-                          "label": "Ongoing Class I",
+                          "label": "In the last year",
                           "value": {
-                            "$data": "serious",
+                            "$data": "all",
                             "path": "rows.0.measure1"
                           }
                         }
                       ]
                     },
                     {
-                      "type": "segmentedBar",
-                      "data": "byRisk",
-                      "category": {
-                        "$field": "recall.classification"
-                      },
-                      "value": "measure1"
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 3,
-                      "children": [
+                      "type": "selectFilter",
+                      "name": "risk",
+                      "label": "Risk",
+                      "style": "chips",
+                      "options": [
                         {
-                          "type": "card",
-                          "title": "Reported by month",
-                          "children": [
-                            {
-                              "type": "timeSeries",
-                              "data": "byMonth",
-                              "x": "group1",
-                              "kind": "bar",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Recalls"
-                                }
-                              ]
-                            }
-                          ]
+                          "label": "Class I",
+                          "value": "Class I"
                         },
                         {
-                          "type": "card",
-                          "title": "What went wrong",
-                          "span": 2,
-                          "children": [
-                            {
-                              "type": "treemap",
-                              "data": "byHazard",
-                              "category": {
-                                "$field": "recall.hazard"
-                              },
-                              "value": "measure1"
-                            }
-                          ]
+                          "label": "Class II",
+                          "value": "Class II"
+                        },
+                        {
+                          "label": "Class III",
+                          "value": "Class III"
                         }
                       ]
                     },
                     {
-                      "type": "card",
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": [
+                        "Which firms recall the most?",
+                        "What was recalled for listeria?",
+                        "Are recalls going up?"
+                      ]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
                       "title": "From hazard to risk",
-                      "description": "How serious the FDA found each kind",
+                      "description": "What went wrong, and how serious the FDA found it",
                       "children": [
                         {
                           "type": "flow",
@@ -892,21 +699,7 @@
                       ]
                     },
                     {
-                      "type": "card",
-                      "title": "Where the firms are",
-                      "description": "Recalls by the firm's state",
-                      "children": [
-                        {
-                          "type": "geoMap",
-                          "data": "byState",
-                          "scope": "us",
-                          "region": "group1",
-                          "value": "measure1"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "card",
+                      "type": "section",
                       "title": "Ongoing Class I recalls",
                       "description": "The most serious ones, latest first",
                       "children": [
@@ -994,9 +787,8 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "link",
                       "label": "← Recall watch",
@@ -1005,50 +797,52 @@
                       }
                     },
                     {
-                      "type": "card",
-                      "title": "Recall",
-                      "children": [
+                      "type": "recordFields",
+                      "data": "recall",
+                      "fields": [
                         {
-                          "type": "recordFields",
-                          "data": "recall",
-                          "fields": [
-                            {
-                              "$field": "recall.name"
-                            },
-                            {
-                              "$field": "recall.status"
-                            },
-                            {
-                              "$field": "recall.classification"
-                            },
-                            {
-                              "$field": "recall.hazard"
-                            },
-                            {
-                              "$field": "recall.reason"
-                            },
-                            {
-                              "$field": "recall.firm"
-                            },
-                            {
-                              "$field": "recall.distribution"
-                            },
-                            {
-                              "$field": "recall.started_on"
-                            },
-                            {
-                              "$field": "recall.reported_on"
-                            },
-                            {
-                              "$field": "recall.terminated_on"
-                            }
-                          ]
+                          "$field": "recall.name"
+                        },
+                        {
+                          "$field": "recall.status"
+                        },
+                        {
+                          "$field": "recall.classification"
+                        },
+                        {
+                          "$field": "recall.hazard"
+                        },
+                        {
+                          "$field": "recall.reason"
+                        },
+                        {
+                          "$field": "recall.firm"
+                        },
+                        {
+                          "$field": "recall.distribution"
+                        },
+                        {
+                          "$field": "recall.started_on"
+                        },
+                        {
+                          "$field": "recall.reported_on"
+                        },
+                        {
+                          "$field": "recall.terminated_on"
                         }
                       ]
                     },
                     {
-                      "type": "card",
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": ["What else has this firm recalled?"]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
                       "title": "Products",
+                      "description": "Everything this recall covers",
                       "children": [
                         {
                           "type": "recordTable",

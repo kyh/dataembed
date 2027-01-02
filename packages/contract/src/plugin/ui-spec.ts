@@ -255,16 +255,16 @@ const askNodeSchema = z
       .min(1)
       .max(100)
       .optional()
-      .describe("The box's hint; default Ask anything"),
+      .describe("The box's hint, or the line over its prompts; default Ask anything"),
     prompts: z
       .array(z.string().trim().min(1).max(100))
       .max(4)
       .optional()
-      .describe("Questions offered under the box, each one click away"),
+      .describe("Questions offered in place of the box, each one click away"),
     type: z.literal("ask"),
   })
   .describe(
-    "A box that asks the copilot: what the viewer types, or a prompt they pick, opens a new thread in the chat bar with it in its box, for them to send",
+    "Prompts for the copilot, or without any a box to type in: the one picked or typed opens a new thread in the chat bar with it in its box, for the viewer to send",
   );
 
 const separatorNodeSchema = z
@@ -368,6 +368,25 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
     ),
   z
     .strictObject({
+      get aside() {
+        return z
+          .array(uiNodeSchema)
+          .min(1)
+          .max(UI_SPEC_LIMITS.children)
+          .describe("The column: kpis (the first drawn large), a chips selectFilter, an ask");
+      },
+      get children() {
+        return z
+          .array(uiNodeSchema)
+          .min(1)
+          .max(UI_SPEC_LIMITS.children)
+          .describe("The rest: a section with one chart, drawn large, then one with its rows");
+      },
+      type: z.literal("split"),
+    })
+    .describe("A page's root, over its whole width: a narrow column that stays beside the rest"),
+  z
+    .strictObject({
       get tabs() {
         return z
           .array(
@@ -444,6 +463,13 @@ export const childNodesOf = (node: UiNode) => {
     case "card":
     case "section": {
       return node.children.map((child, index) => ({ at: `.children[${index}]`, node: child }));
+    }
+
+    case "split": {
+      return [
+        ...node.aside.map((child, index) => ({ at: `.aside[${index}]`, node: child })),
+        ...node.children.map((child, index) => ({ at: `.children[${index}]`, node: child })),
+      ];
     }
 
     case "tabs": {

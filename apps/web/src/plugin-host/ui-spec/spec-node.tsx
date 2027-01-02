@@ -54,12 +54,13 @@ import {
   SpecSegmentedBar,
   SpecTreemap,
 } from "./spec-share-charts.tsx";
+import { SpecSplit, useSplitPart } from "./spec-split.tsx";
 import { SpecCohorts, SpecLeaderboard, SpecTable } from "./spec-tables.tsx";
 import { useBoundRecord, useBoundRecords } from "./use-bound-rows.ts";
 import type { SpecSource } from "./use-spec-data.ts";
 import { useSpecScope } from "./use-spec-data.ts";
 
-type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "stack" | "tabs" }>;
+type LeafNode = Exclude<UiNode, { type: "card" | "grid" | "section" | "split" | "stack" | "tabs" }>;
 
 const GAPS = { lg: "gap-6", md: "gap-4", sm: "gap-2" } as const;
 
@@ -378,19 +379,56 @@ const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   );
 };
 
+const LONG_VALUE = 16;
+
 const RecordFields = ({ node }: { node: UiNodeOf<"recordFields"> }) => {
+  const host = useHost();
+  const aside = useSplitPart() === "aside";
   const read = useBoundRecord(node.data);
 
   if (read.kind !== "ready") {
     return <ReadFallback read={read} loading={<Skeleton className="h-24 w-full" />} />;
   }
 
-  const { fields, record, referenceLabels } = read.data;
+  const { fields, object, record, referenceLabels } = read.data;
 
   const shown =
     node.fields === undefined
       ? fields.filter((field) => !field.hidden && !field.missing)
       : node.fields.flatMap((ref) => findRef(fields, ref) ?? []);
+
+  if (aside) {
+    return (
+      <div className="flex flex-col gap-5">
+        <h2 className="text-2xl font-medium tracking-tight text-balance wrap-anywhere">
+          {recordTitle(object, fields, record.values, host.fields.format)}
+        </h2>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          {shown
+            .filter((field) => field.id !== object.labelFieldId)
+            .map((field) => (
+              <div
+                key={field.id}
+                className={cn(
+                  "min-w-0",
+                  host.fields.format(field, record.values[field.id]).length > LONG_VALUE &&
+                    "col-span-2",
+                )}
+              >
+                <dt className="truncate text-xs text-muted-foreground">{field.label}</dt>
+                <dd className="mt-0.5 wrap-anywhere">
+                  <SpecFieldValue
+                    field={field}
+                    referenceLabels={referenceLabels}
+                    value={record.values[field.id]}
+                  />
+                </dd>
+              </div>
+            ))}
+        </dl>
+      </div>
+    );
+  }
 
   return (
     <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
@@ -586,9 +624,9 @@ const SpecLeaf = <T extends keyof Leaves>({ node }: { node: Leaves[T] & { type: 
 };
 
 const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
-  const children = (list: readonly UiNode[]) =>
+  const children = (list: readonly UiNode[], under = "children") =>
     list.map((child, index) => (
-      <SpecNode key={index} node={child} path={`${path}.children[${index}]`} />
+      <SpecNode key={index} node={child} path={`${path}.${under}[${index}]`} />
     ));
 
   switch (node.type) {
@@ -606,6 +644,10 @@ const SpecBody = ({ node, path }: { node: UiNode; path: string }) => {
 
     case "section": {
       return <SpecSection node={node}>{children(node.children)}</SpecSection>;
+    }
+
+    case "split": {
+      return <SpecSplit aside={children(node.aside, "aside")}>{children(node.children)}</SpecSplit>;
     }
 
     case "tabs": {
