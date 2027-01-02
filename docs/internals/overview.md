@@ -251,7 +251,7 @@ where an agent starts). Nothing here changes a data source's schema.
 
 `records.list` and `records.aggregate` resolve the same selection. An explicit filter replaces
 the saved filter. A plugin can pass `dateRange` to restrict the days without changing the
-original join. Table, Map, Timeline, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
+original join. Table, Map, Timeline, Queue, Documents, Calendar and Kanban use the SDK’s `recordListOptions` and pending edits.
 Kanban owns cross-column moves and rollback. App bindings use the SDK’s `ViewRecords` for the table's paging and pending edits,
 and `RecordLink` to open a row where the source has a key. Calendar uses the same time zone for
 the month restriction in Postgres and day placement in the browser.

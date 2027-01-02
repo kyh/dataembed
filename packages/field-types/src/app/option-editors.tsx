@@ -51,7 +51,7 @@ export const SelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
         ) : (
           <SelectOptionBadge color={option?.color}>{option?.label ?? current}</SelectOptionBadge>
         )}
-        <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuRadioGroup

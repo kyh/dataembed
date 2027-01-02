@@ -254,6 +254,38 @@ const Sql = ({ fields, slug }: PreviewData) => (
   </div>
 );
 
+const Queue = ({ fields, labels }: PreviewData) => (
+  <div className="flex min-h-0 flex-1">
+    <div className="flex w-48 shrink-0 flex-col gap-1 border-r p-3">
+      {labels.slice(0, 9).map((label, index) => (
+        <div
+          key={label}
+          className={cn("flex flex-col gap-2 rounded-lg p-2.5", index === 0 && "bg-fill-hover")}
+        >
+          <PreviewText index={index}>{label}</PreviewText>
+          <PreviewBar className={index % 2 === 0 ? "w-20" : "w-14"} />
+        </div>
+      ))}
+    </div>
+    <div className="flex min-w-0 flex-1 flex-col gap-4 p-8">
+      <div className="mb-3 flex gap-2">
+        <PreviewBar variant="block" className="h-8 w-20" />
+        <PreviewBar variant="block" className="h-8 w-20" />
+        <PreviewBar variant="block" className="h-8 w-20" />
+      </div>
+      <PreviewText tone="strong">{labels[0] ?? ""}</PreviewText>
+      {fields.slice(1, 7).map((field, index) => (
+        <span key={field} className="flex items-center gap-3 text-xs text-muted-foreground">
+          <PreviewText index={index} className="w-28">
+            {field}
+          </PreviewText>
+          <PreviewBar className={index % 2 === 0 ? "w-36" : "w-24"} />
+        </span>
+      ))}
+    </div>
+  </div>
+);
+
 const drawingOf = (sketch: string, data: PreviewData) => {
   switch (sketch) {
     case "calendar/month": {
@@ -274,6 +306,10 @@ const drawingOf = (sketch: string, data: PreviewData) => {
 
     case "map": {
       return <PlaceMap {...data} />;
+    }
+
+    case "queue": {
+      return <Queue {...data} />;
     }
 
     case "sql": {

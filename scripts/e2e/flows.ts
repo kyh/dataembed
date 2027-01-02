@@ -344,6 +344,35 @@ export const FLOWS = {
     surface: "web",
     summary: "Pick a color out on a map, step to a dot with the keyboard and open its record",
   },
+  "queue-decide": {
+    files: [
+      "plugins/core-views/src/queue-view.tsx",
+      "plugins/core-views/src/use-queue.ts",
+      "packages/ui/src/hooks/use-keys-within.ts",
+    ],
+    route: "/<slug>/objects/projects",
+    run: async ({ baseUrl, page, person, slug, stamp, tidy }) => {
+      const { view } = await api(person).views.create({
+        name: `E2E ${stamp}`,
+        object: "projects",
+        options: { decideBy: "stage" },
+        type: "queue",
+        workspace: slug,
+      });
+
+      tidy(async () => {
+        await api(person).views.delete({ object: "projects", view: view.id, workspace: slug });
+      });
+      await openHydrated(page, `${baseUrl}/${slug}/objects/projects?view=${view.id}`);
+      await see(page, "1 of ");
+      await page.keyboard.press("ArrowDown");
+
+      return [await see(page, "2 of ")];
+    },
+    signsInItself: false,
+    surface: "web",
+    summary: "Open a queue and step to its next record with the keyboard",
+  },
   "record-add": {
     files: [
       "apps/web/src/components/records/record-grid.tsx",

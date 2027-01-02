@@ -72,6 +72,14 @@ export const timelineOptions = z.object({
   dateField: fieldRef({ types: DOT_DATE_TYPES }).describe("The date that places each record"),
 });
 
+export const QUEUE_DECIDE_TYPES = ["select"];
+
+export const queueOptions = z.object({
+  decideBy: fieldRef({ types: QUEUE_DECIDE_TYPES }).describe(
+    "The select each record waits on: its options are the buttons, and picking one shows the next record",
+  ),
+});
+
 export const documentsOptions = z.object({});
 
 export const manifest = definePluginManifest({
@@ -105,6 +113,15 @@ export const manifest = definePluginManifest({
       },
       {
         description:
+          "One record at a time, with a button for each answer: pick one and the next record shows.",
+        icon: "list-checks",
+        id: "queue",
+        options: queueOptions,
+        title: "Queue",
+        when: { fieldTypes: QUEUE_DECIDE_TYPES },
+      },
+      {
+        description:
           "The records the view's filters match, counted or measured per value of a field, as a bar, line, area or pie chart.",
         icon: "chart-line",
         id: "chart",
@@ -122,7 +139,7 @@ export const manifest = definePluginManifest({
     ],
   },
   description:
-    "Show an object's records as a table you can sort, filter and edit in place, on a map or a timeline, as a chart, or as JSON documents.",
+    "Show an object's records as a table you can sort, filter and edit in place, on a map or a timeline, one at a time, as a chart, or as JSON documents.",
   icon: "table",
   id: "core-views",
   name: "Core views",

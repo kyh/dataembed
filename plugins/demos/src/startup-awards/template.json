@@ -248,6 +248,92 @@
         }
       },
       {
+        "name": "Reading queue",
+        "object": {
+          "$object": "award"
+        },
+        "type": "queue",
+        "options": {
+          "decideBy": {
+            "$field": "award.review"
+          }
+        },
+        "config": {
+          "columns": [
+            {
+              "field": {
+                "$field": "award.company"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.topic"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.amount"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.summary"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.phase"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.program"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.state"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.awarded_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.starts_on"
+              }
+            },
+            {
+              "field": {
+                "$field": "award.ends_on"
+              }
+            }
+          ],
+          "filter": {
+            "conditions": [
+              {
+                "field": {
+                  "$field": "award.review"
+                },
+                "operator": "eq",
+                "value": "to_read"
+              }
+            ],
+            "join": "and"
+          },
+          "sorts": [
+            {
+              "field": {
+                "$field": "award.awarded_on"
+              },
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      {
         "name": "Shortlist",
         "object": {
           "$object": "award"

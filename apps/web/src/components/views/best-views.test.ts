@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { bestViews } from "./best-views.ts";
 
-const view = (id: string, sketch: string) => ({ id, sketch });
+const view = (id: string, sketch: string, saved = true) => ({ id, saved, sketch });
 const ids = (views: readonly { id: string }[]) => views.map(({ id }) => id);
 
 test("four kinds come before a second of any, in the order they were given", () => {
@@ -57,4 +57,28 @@ test("one view over is shown, not put behind More", () => {
 
   assert.equal(best.length, 5);
   assert.deepEqual(more, []);
+});
+
+test("a saved queue shows first after the pages, one only on offer waits behind the rest", () => {
+  const others = [
+    view("pipeline", "page"),
+    view("map", "map"),
+    view("timeline", "timeline"),
+    view("board", "kanban/board"),
+    view("all", "table"),
+  ];
+
+  assert.deepEqual(ids(bestViews([...others, view("queue", "queue")]).best), [
+    "pipeline",
+    "map",
+    "timeline",
+    "queue",
+  ]);
+
+  assert.deepEqual(ids(bestViews([...others, view("queue", "queue", false)]).best), [
+    "pipeline",
+    "map",
+    "timeline",
+    "board",
+  ]);
 });

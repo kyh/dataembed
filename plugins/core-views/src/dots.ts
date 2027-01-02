@@ -18,7 +18,7 @@ export const canColor = (field: Field) =>
 const NO_FILL = "color-mix(in oklab, var(--muted-foreground) 35%, var(--background))";
 const GRAY = "color-mix(in oklab, var(--muted-foreground) 60%, var(--background))";
 
-const fillOf = (color: SelectOptionColor) => (color === "gray" ? GRAY : OPTION_FILLS[color]);
+export const fillOf = (color: SelectOptionColor) => (color === "gray" ? GRAY : OPTION_FILLS[color]);
 
 /** The select the view names, else the first a person sees; null for an object without one. */
 export const colorFieldOf = (fields: readonly Field[], colorBy: string | undefined) =>

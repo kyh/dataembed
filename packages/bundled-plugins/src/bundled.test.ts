@@ -35,6 +35,7 @@ describe("bundled plugins", () => {
       "table",
       "map",
       "timeline",
+      "queue",
       "chart",
       "documents",
       "kanban/board",
