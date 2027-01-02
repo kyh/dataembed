@@ -4,9 +4,10 @@ import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { PlaceId } from "@repo/contract/plugin/places";
 import type { DataRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
+import type { BarEvent, BarState } from "./bar-state.ts";
 import type { ComponentBinding } from "./base.ts";
 
 /** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
@@ -40,11 +41,14 @@ export interface PlaceContexts {
   home: object;
   "record.side": RecordPlaceContext;
   "record.tabs": RecordPlaceContext;
-  beside: {
-    /** What `askCopilot` put in a new thread's box, or null; each ask mounts the dock afresh. */
+  bar: {
+    /** What `askCopilot` put in a new thread's box, or null; each ask mounts the panel afresh. */
     asked: string | null;
-    /** The dock closes itself through this (the host's beside store). */
-    close: () => void;
+    /** The host's button for the views and data, which the panel draws first in the bar's row. */
+    menu: ReactNode;
+    /** The host moves it too: it folds when the page is pressed. */
+    onEvent: (event: BarEvent) => void;
+    state: BarState;
   };
   rail: object;
   sidebar: object;

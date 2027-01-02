@@ -10,6 +10,7 @@ import type {
   LayoutDiagnosticCode,
   LayoutDoc,
   LayoutItem,
+  ShellFrame,
 } from "./layout-schema.ts";
 
 export type OptionsParser = (
@@ -47,7 +48,7 @@ export const UNPLACED_ORDER = 100;
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
-  shell: "the rail, the sidebars and the column beside the page",
+  shell: "the rail, the sidebars and the chat bar",
 };
 
 const defaultOrderOf = (contribution: LayoutContributionSummary) =>
@@ -246,6 +247,18 @@ export const arrangeSections = (input: ResolveLayoutInput) => {
   return arrangement();
 };
 
+const resolveFrame = ({ layers, surface, through }: ResolveLayoutInput) => {
+  if (surface !== "shell") {
+    return null;
+  }
+
+  const picked = layersThrough(through)
+    .map((layer) => layers[layer].frame)
+    .findLast((frame) => frame !== undefined);
+
+  return picked ?? ("page" satisfies ShellFrame);
+};
+
 const isShown = (placement: Readonly<Placement>) =>
   placement.placed && placement.hiddenBy === null && placement.contribution.state === "available";
 
@@ -277,6 +290,7 @@ export const resolveLayout = (input: ResolveLayoutInput) => {
 
   return {
     diagnostics: [...arrangement.diagnostics, ...theme.diagnostics],
+    frame: resolveFrame(input),
     theme: theme.theme,
     themes: shell ? [...(input.themes ?? [])] : [],
     offered: placeIds.flatMap((place) =>

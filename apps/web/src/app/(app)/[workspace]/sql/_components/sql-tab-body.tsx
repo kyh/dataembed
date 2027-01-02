@@ -17,7 +17,7 @@ import type { RefObject } from "react";
 import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { useAskCopilot } from "#/components/beside/use-ask-copilot.ts";
+import { useAskCopilot } from "#/components/chat-bar/use-ask-copilot.ts";
 import { useAbortableRun } from "#/hooks/use-abortable-run.ts";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 import { showError } from "#/lib/show-error.ts";

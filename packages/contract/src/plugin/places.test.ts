@@ -15,10 +15,10 @@ describe("place catalog", () => {
     }
   });
 
-  test("beside is the only exclusive place", () => {
+  test("bar is the only exclusive place", () => {
     assert.deepEqual(
       PLACE_IDS.filter((place) => !isAdditivePlace(place)),
-      ["beside"],
+      ["bar"],
     );
   });
 

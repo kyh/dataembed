@@ -34,7 +34,7 @@ describe("get started steps", () => {
     ]);
   });
 
-  test("no step is the copilot's: the side panel's toggle is its way in", () => {
+  test("no step is the copilot's: the chat bar is its way in", () => {
     for (const role of ["owner", "admin", "member"] as const) {
       for (const step of stepsOf(role)) {
         assert.doesNotMatch(`${step.title} ${step.description}`, /copilot/iu, step.title);

@@ -227,7 +227,15 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
   );
 };
 
-const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
+const HeldCall = ({
+  approvalId,
+  call,
+  waitingOnly,
+}: {
+  approvalId: string;
+  call: ToolCall;
+  waitingOnly: boolean;
+}) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
 
   const held = readStateOf(
@@ -257,6 +265,10 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
 
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
   const decisions = useApprovalDecisions();
+
+  if (waitingOnly && (held.kind !== "ready" || held.data.approval.status !== "pending")) {
+    return null;
+  }
 
   if (held.kind !== "ready") {
     return (
@@ -370,12 +382,18 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   );
 };
 
-const CallBlockImpl = ({ call }: { call: ToolCall }) => {
+const CallBlockImpl = ({
+  call,
+  waitingOnly = false,
+}: {
+  call: ToolCall;
+  waitingOnly?: boolean;
+}) => {
   const { step } = call;
 
   switch (step.kind) {
     case "held": {
-      return <HeldCall approvalId={step.approvalId} call={call} />;
+      return <HeldCall approvalId={step.approvalId} call={call} waitingOnly={waitingOnly} />;
     }
 
     case "running": {
@@ -401,5 +419,8 @@ const CallBlockImpl = ({ call }: { call: ToolCall }) => {
   }
 };
 
-/** A reply streams in delta by delta while the calls above it stay as they are. */
+/**
+ * `waitingOnly` shows a held call just until it is decided.
+ * A reply streams in delta by delta while the calls above it stay as they are.
+ */
 export const CallBlock = memo(CallBlockImpl);

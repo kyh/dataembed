@@ -61,6 +61,7 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
     ),
     surface: layout.surface,
     ...(layout.surface === "shell" && {
+      frame: layout.frame,
       theme:
         layout.theme === null
           ? null

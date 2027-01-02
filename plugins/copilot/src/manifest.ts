@@ -6,16 +6,17 @@ export const manifest = definePluginManifest({
     panels: [
       {
         default: { order: 10 },
-        description: "Threads with the copilot about this workspace, beside every page.",
+        description:
+          "Threads with the copilot about this workspace, from the bar at the bottom of every page.",
         icon: "sparkles",
         id: "dock",
-        place: "beside",
+        place: "bar",
         title: "Copilot",
       },
     ],
   },
   description:
-    "Ask the agent about the workspace, or have it make changes, in a column beside every page.",
+    "Ask the agent about the workspace, or have it make changes, from the bar at the bottom of every page.",
   icon: "sparkles",
   id: "copilot",
   name: "Copilot",

@@ -20,7 +20,7 @@ const PANEL_LABELS = {
   home: "Home section",
   "record.side": "Record section",
   "record.tabs": "Record section",
-  beside: "Beside",
+  bar: "Chat bar",
   rail: "Rail button",
   sidebar: "Sidebar",
 } as const satisfies Record<PlaceId, string>;
@@ -33,7 +33,7 @@ export const contributionLabel = (contribution: PluginContributionSummary) =>
 
 const nounOf = (contribution: PluginContributionSummary) => {
   if (contribution.kind === "panels") {
-    return contribution.place === "beside" ? "panel beside the page" : "section";
+    return contribution.place === "bar" ? "chat bar" : "section";
   }
 
   return KIND_LABELS[contribution.kind].toLowerCase();

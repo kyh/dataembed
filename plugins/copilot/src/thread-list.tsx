@@ -91,7 +91,7 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
             onClick={() => {
               confirmDelete(thread);
             }}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md touch:size-10 text-muted-foreground outline-none hover:bg-accent hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <Trash2Icon className="size-4" aria-hidden="true" />
           </button>

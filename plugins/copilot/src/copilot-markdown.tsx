@@ -89,7 +89,7 @@ interface CopilotMarkdownProps {
 
 export const CopilotMarkdown = ({ children, streaming }: CopilotMarkdownProps) => (
   <Streamdown
-    className="min-w-0 space-y-2 text-sm leading-relaxed [&_table]:text-xs"
+    className="min-w-0 space-y-2 text-(length:--ui-text) leading-5 [&_table]:text-xs"
     components={COMPONENTS}
     linkSafety={LINK_SAFETY}
     mode={streaming ? "streaming" : "static"}

@@ -4,20 +4,23 @@ import { chartKindSchema } from "@repo/contract/record/aggregate-series";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-/** What a chart groups by: one value per record, compared as a filter compares it. */
+/**
+ * What a chart groups by: one value per record, compared as a filter compares it. Those whose
+ * values repeat come first, since a new chart starts on the first type its object has.
+ */
 export const CHART_GROUP_TYPES = [
+  "select",
+  "date",
+  "timestamp",
+  "checkbox",
+  "rating",
+  "record_reference",
   "text",
   "number",
   "currency",
-  "rating",
-  "checkbox",
-  "date",
-  "timestamp",
-  "select",
   "email",
   "phone",
   "url",
-  "record_reference",
 ] as const;
 
 export const CHART_MEASURE_TYPES = ["number", "currency", "rating"] as const;

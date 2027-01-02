@@ -20,6 +20,14 @@ export const themeIdSchema = qualifiedIdSchema.describe(
   "A theme's id, <pluginId>/<id>, as layouts_get's themes give it",
 );
 
+const shellFrameSchema = z
+  .enum(["page", "editor"])
+  .describe(
+    "page: the page alone, full screen, over the chat bar; editor: the rail, sidebars, tabs and toolbars around it",
+  );
+
+export type ShellFrame = z.infer<typeof shellFrameSchema>;
+
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
   options: jsonObjectSchema.optional(),
@@ -57,6 +65,7 @@ export const layoutSectionsSchema = z
 export const layoutDocSchema = z
   .strictObject({
     ...sectionFields,
+    frame: shellFrameSchema.optional(),
     theme: themeIdSchema.optional(),
   })
   .refine(withinSections, SECTIONS_LIMIT);
@@ -65,6 +74,7 @@ export type LayoutDoc = z.infer<typeof layoutDocSchema>;
 
 export const EMPTY_LAYOUT_DOC: LayoutDoc = { items: {}, order: {} };
 
+/** The frame is how the page is seen, not a change to the arrangement, so it doesn't count. */
 export const isCustomized = (doc: LayoutDoc) =>
   Object.keys(doc.items).length > 0 || Object.keys(doc.order).length > 0 || doc.theme !== undefined;
 
@@ -111,12 +121,15 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
   z
     .strictObject({ id: themeIdSchema, op: z.literal("theme") })
     .describe("Pick the theme the whole app wears (surface shell only)"),
+  z
+    .strictObject({ frame: shellFrameSchema, op: z.literal("frame") })
+    .describe("Pick what shows around the page (surface shell only)"),
 ]);
 
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
-  "shell: the rail, the sidebars, the column beside the page, and the theme; home: the home page; record: an object's record page (give object)",
+  "shell: the rail, the sidebars, the chat bar, the frame and the theme; home: the home page; record: an object's record page (give object)",
 );
 
 const objectField = objectRefSchema
@@ -255,6 +268,7 @@ export type ResolvedTheme = z.infer<typeof resolvedThemeSchema>;
 export const layoutSchema = z.object({
   contributions: z.array(layoutContributionSummarySchema),
   diagnostics: z.array(layoutDiagnosticSchema),
+  frame: shellFrameSchema.nullable().describe("Null on home and record pages"),
   layers: z.record(audienceSchema, layoutLayerSchema),
   object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),
   offered: z.array(z.string()),

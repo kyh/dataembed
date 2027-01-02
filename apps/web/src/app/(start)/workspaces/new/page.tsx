@@ -1,5 +1,4 @@
 import { NEW_WORKSPACE_PATH, sameOriginPath } from "@repo/contract/workspace/workspace-paths";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -27,11 +26,9 @@ const SignedInNewWorkspace = async ({
 };
 
 const Page = ({ searchParams }: PageProps<"/workspaces/new">) => (
-  <div className="flex w-full flex-col">
-    <Suspense fallback={<Skeleton className="h-56 w-full" />}>
-      <SignedInNewWorkspace searchParams={searchParams} />
-    </Suspense>
-  </div>
+  <Suspense>
+    <SignedInNewWorkspace searchParams={searchParams} />
+  </Suspense>
 );
 
 export default Page;

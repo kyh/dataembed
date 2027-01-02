@@ -12,7 +12,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BesideToggle } from "#/components/beside/beside-toggle.tsx";
 import { SHORTCUTS } from "#/lib/shortcuts.ts";
 
 import { useOpenCommandMenu } from "./command-menu.tsx";
@@ -156,7 +155,7 @@ const StripTabs = () => {
 
 /**
  * The window's top row over the page, as Yoji's tab strip: the sidebar's toggle and history, the
- * open pages' tabs with a button that opens another, and what's beside the page at the end. It
+ * open pages' tabs, and a button that opens another. It
  * shares its line with the rail's head and the open sidebar's title.
  */
 export const TitleBar = () => {
@@ -199,8 +198,6 @@ export const TitleBar = () => {
         </StripButton>
       </div>
       <StripTabs />
-      <div className="min-w-2 flex-1" />
-      <BesideToggle />
     </div>
   );
 };

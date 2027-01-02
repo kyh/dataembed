@@ -10,8 +10,14 @@ import { compactItem, layoutDocSchema } from "./layout-schema.ts";
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (place: PlaceId) => keyedPath("order", place);
 const THEME_PATH = "theme";
+const FRAME_PATH = "frame";
 
-const { items: itemsSchema, order: orderSchema, theme: themeSchema } = layoutDocSchema.shape;
+const {
+  frame: frameSchema,
+  items: itemsSchema,
+  order: orderSchema,
+  theme: themeSchema,
+} = layoutDocSchema.shape;
 
 export const layoutValuesOf = (doc: LayoutDoc) => {
   const values: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
@@ -31,6 +37,10 @@ export const layoutValuesOf = (doc: LayoutDoc) => {
     values.push([THEME_PATH, doc.theme]);
   }
 
+  if (doc.frame !== undefined) {
+    values.push([FRAME_PATH, doc.frame]);
+  }
+
   return Object.fromEntries(values);
 };
 
@@ -39,6 +49,11 @@ export const layoutDocOf = (values: Readonly<LayerValues>) => {
   const doc: LayoutDoc = { items: {}, order: {} };
 
   for (const [path, value] of Object.entries(values)) {
+    if (path === FRAME_PATH) {
+      doc.frame = frameSchema.safeParse(value).data;
+      continue;
+    }
+
     if (path === THEME_PATH) {
       doc.theme = themeSchema.safeParse(value).data;
       continue;

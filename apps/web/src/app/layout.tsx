@@ -76,7 +76,7 @@ const RootLayout = (props: LayoutProps<"/">) => (
       <ThemeProvider>
         <TooltipProvider>
           <ORPCReactProvider>{props.children}</ORPCReactProvider>
-          <Toaster />
+          <Toaster mobileOffset={{ bottom: "5rem" }} />
           <GlobalAlertDialog />
           <DesktopMenuListener />
           <DesktopUpdates />

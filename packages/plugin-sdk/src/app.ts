@@ -292,7 +292,7 @@ export interface PluginHost {
   /** Applies an agent's finished calls' `invalidates`, failed or not; leaves the workspace if one did. */
   applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
   /**
-   * Opens the side panel on a new copilot thread with `message` in its box, for the person to
+   * Opens the chat bar on a new copilot thread with `message` in its box, for the person to
    * read, change and send: nothing is sent until they do. Never put a secret in it.
    */
   askCopilot: (message: string) => void;

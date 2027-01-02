@@ -150,9 +150,15 @@ A panel as a page layout places it: shown or hidden, in a place, in order, with 
 move, hide and configure sections.
 _Avoid_: widget, block, card
 
-**Beside**:
-The shell's exclusive place, a column docked on the right of every page; the copilot fills it.
-_Avoid_: side panel, aside, drawer, sidebar (the shell's left column)
+**Chat bar**:
+The shell's exclusive place `bar`, at the bottom center of every page; the copilot fills it, and
+its conversation unfolds over the page from there. Folded, a few lines (`peek`) or `full`.
+_Avoid_: side panel, beside, dock, prompt box
+
+**Shell frame**:
+What shows around the page: `page`, nothing but the chat bar, or `editor`, the rail, sidebars and
+tabs. A person picks it by picking a view: the SQL editor brings the editor, any other the page.
+_Avoid_: mode, chrome, full screen
 
 **Record sheet**:
 A record's page in a sheet over the current page, opened by a plain click on a link to it. Back or
@@ -233,7 +239,7 @@ outside one.
 _Avoid_: assistant, bot
 
 **Copilot**:
-The panel beside every page where a person talks to dataembed's agent.
+The panel in the chat bar where a person talks to dataembed's agent, on every page.
 _Avoid_: chat, assistant
 
 **Thread**:

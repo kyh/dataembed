@@ -305,6 +305,13 @@
   box-shadow: var(--edge);
 }
 
+@utility onboarding-glow {
+  background:
+    radial-gradient(40% 70% at 18% 60%, var(--dot-blue), transparent 70%),
+    radial-gradient(40% 70% at 52% 50%, var(--dot-purple), transparent 70%),
+    radial-gradient(40% 70% at 86% 45%, var(--dot-pink), transparent 70%);
+}
+
 /* A `raised` card that scrolls sideways: a shade on whichever side still hides content, and none
    once it is scrolled to that end. The first two layers move with the content and cover the last
    two. */

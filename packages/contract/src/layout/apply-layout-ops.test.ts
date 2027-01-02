@@ -46,6 +46,18 @@ const refused = (result: AppliedOps) => {
 };
 
 describe("applyLayoutOps", () => {
+  test("the frame is the shell's alone, and a whole reset keeps it", () => {
+    const framed = applied(
+      apply([{ frame: "editor", op: "frame" }, { op: "reset" }], {
+        contributions: SHELL_SECTIONS,
+        surface: "shell",
+      }),
+    );
+
+    assert.deepEqual(framed, { ...EMPTY_LAYOUT_DOC, frame: "editor" });
+    assert.match(refused(apply([{ frame: "editor", op: "frame" }])), /pick it on the shell/u);
+  });
+
   test("hide and show set an item's visibility", () => {
     assert.deepEqual(applied(apply([{ id: RELATED, op: "hide" }])), {
       items: { [RELATED]: { hidden: true } },

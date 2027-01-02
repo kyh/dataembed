@@ -30,8 +30,8 @@ import { ReadFallback } from "#/components/app/read-fallback.tsx";
 import { SidebarNavigateContext } from "#/components/app/sidebar-navigate-context.ts";
 import { TimeAgo } from "#/components/app/time-ago.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
-import { useBeside } from "#/components/beside/beside-provider.tsx";
 import { AggregateChart } from "#/components/charts/aggregate-chart.tsx";
+import { useChatBar } from "#/components/chat-bar/chat-bar-provider.tsx";
 import { FieldInput } from "#/components/fields/field-input.tsx";
 import { formatFieldValue } from "#/components/fields/format-field-value.ts";
 import { HostFieldValue } from "#/components/fields/host-field-value.tsx";
@@ -130,14 +130,14 @@ const ignoreAsk = () => null;
 /**
  * What plugin UI reaches the app through (`useHost()`): built once per workspace, so it never
  * changes while the workspace's pages are open. What changes (the viewer's role, the page
- * context, the side panel) plugin UI reads through the SDK's hooks where it renders.
+ * context, the chat bar) plugin UI reads through the SDK's hooks where it renders.
  */
 export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const slug = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
   const offerUndo = useUndo();
-  const askCopilot = useBeside()?.ask ?? ignoreAsk;
+  const askCopilot = useChatBar()?.ask ?? ignoreAsk;
 
   const host = useMemo<PluginHost>(
     () => ({

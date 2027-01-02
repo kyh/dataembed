@@ -68,7 +68,7 @@ here, are first steps. How two workspaces would work together is an open questio
 ### 2. AI
 
 - **One agent runs every AI job** on [eve](https://github.com/vercel/eve), served by the app: the
-  copilot in the side panel, AI fill over a column, finding records on the web, and building
+  copilot in the chat bar, AI fill over a column, finding records on the web, and building
   plugins. Its model is any the [Vercel AI Gateway](https://vercel.com/ai-gateway) serves (Claude
   Opus 5.5 unless a workspace's admins pick another), with our tools, fetch, the model's own web
   search, and a sandbox for code.

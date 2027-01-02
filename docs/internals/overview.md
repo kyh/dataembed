@@ -304,7 +304,8 @@ and each answers what it changed, for undo.
   the spacing unit and the UI text size, each over the base tokens in `@repo/ui/globals.css`. Every
   value parses to a closed type before `themeStyleOf` writes it into a stylesheet, so a theme can't
   inject CSS. The shell layout's `theme` path picks one (`resolveTheme`); with none picked, the
-  app wears `BASE_THEME`, which lives in code. There is one frame: the rail and sidebar.
+  app wears `BASE_THEME`, which lives in code. Its `frame` is `page`, the page
+  alone over the chat bar, or `editor`, the rail, sidebars and tabs around it (the SQL editor view).
 - **In the app** a click saves to Just-me, best effort; a chip
   (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
@@ -492,7 +493,7 @@ Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)
 `objects/[slug]` (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console:
 CodeMirror, loaded with `next/dynamic`), and `settings/*` (AI holds the agents' model, API keys,
 connected apps and approvals). Each page gates itself with `requireMember`. `app/(auth)` has
-sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist; `lib/agent` serves
+sign-in, invitations and OAuth consent, `app/(start)` the page that names a first workspace, `app/(operator)` the operator's waitlist; `lib/agent` serves
 the site to agents (Markdown, `llms.txt`, JSON-LD). The site pages (about, contact, privacy, terms)
 are Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
 
