@@ -46,7 +46,7 @@ const EXAMPLES: Example[] = [
     title: "Food recalls",
   },
   {
-    alt: "The Startup funding demo: a page with money awarded, the average grant, bars of money by topic and a chart of awards by month",
+    alt: "The Startup funding demo: a page with $326.5M awarded, a list of topics to filter by, and a US map shaded by the money each state got",
     description: "Startups with a federal research grant, and a board to shortlist them on.",
     shot: startupAwards,
     title: "Startup funding",
