@@ -171,7 +171,8 @@ const MoreMenu = ({
     </DropdownMenu>
   ) : null;
 
-const TOOLBAR = "flex shrink-0 items-center border-b ps-6 pe-3.5 max-md:px-3 max-md:py-2 md:h-10.5";
+const TOOLBAR =
+  "flex shrink-0 items-center border-b ps-6 pe-3.5 max-md:px-3 max-md:py-2 md:min-h-10.5 md:py-1";
 
 /**
  * A records page's header: the object, the count its view type gives, the object's views beside

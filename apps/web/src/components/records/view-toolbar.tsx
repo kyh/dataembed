@@ -159,7 +159,7 @@ export const ViewToolbar = ({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-1.5 md:flex-nowrap",
+        "flex min-w-0 flex-1 items-center gap-1.5",
         framed ? "flex-wrap" : "max-md:*:shrink-0 max-sm:*:data-[slot=input-group]:w-44",
       )}
     >
