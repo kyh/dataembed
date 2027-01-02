@@ -67,6 +67,7 @@ const buttonClasses = cva(
         outline: "border text-muted-foreground hover:bg-muted",
         secondary:
           "bg-card text-foreground dark:bg-muted shadow-(--edge) hover:shadow-(--edge-hover) aria-expanded:shadow-(--edge-focus)",
+        soft: "bg-fill-hover text-foreground hover:bg-fill-selected aria-expanded:bg-fill-selected",
         subtle: "text-subtle-foreground hover:bg-fill-hover hover:text-foreground",
         tab: "text-subtle-foreground hover:bg-fill-strong hover:text-foreground",
       },

@@ -1,43 +1,32 @@
 "use client";
 
-import type { BarSize } from "@repo/plugin-sdk/contributions/panels";
+import { shownIn } from "@repo/plugin-sdk/contributions/bar-state";
+import type { BarOpen, BarState } from "@repo/plugin-sdk/contributions/bar-state";
+import { ChatBarPanel } from "@repo/ui/components/chat-bar";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-const HEIGHTS = {
-  folded: "h-0",
-  full: "h-[min(60dvh,34rem,calc(100dvh-17rem))]",
-  peek: "h-40",
-} as const satisfies Record<BarSize, string>;
+const TALLEST = {
+  full: "max-h-[min(60dvh,34rem,calc(100dvh-17rem))]",
+  peek: "max-h-[min(55dvh,27rem,calc(100dvh-17rem))]",
+} as const satisfies Record<BarOpen, string>;
 
-const EMPTY_HEIGHTS = { ...HEIGHTS, full: "h-28" } as const satisfies Record<BarSize, string>;
-
-/** What unfolds over the chat bar's row. Folded it stays mounted, out of reach, to open where it was. */
+/** What unfolds over the chat bar's row: the conversation, or the list of threads in its place. */
 export const ConversationArea = ({
+  bar,
   children,
   className,
-  empty = false,
   list = null,
-  size,
 }: {
+  bar: BarState;
   children: ReactNode;
   className?: string;
-  /** Nothing said yet: open, it takes only the room its words need. */
-  empty?: boolean;
-  /** The list of threads, shown in the conversation's place. */
   list?: ReactNode;
-  size: BarSize;
 }) => (
-  <div
-    inert={size === "folded"}
-    className={cn(
-      "flex min-h-0 flex-col overflow-hidden transition-[height] duration-250 ease-standard",
-      (empty && list === null ? EMPTY_HEIGHTS : HEIGHTS)[size],
-    )}
-  >
-    {list === null ? null : <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>}
-    <div className={cn("flex min-h-0 flex-1 flex-col", className, list !== null && "hidden")}>
+  <ChatBarPanel className={TALLEST[shownIn(bar)]}>
+    {list === null ? null : <div className="min-h-0 overflow-y-auto">{list}</div>}
+    <div className={cn("flex min-h-0 flex-col", className, list !== null && "hidden")}>
       {children}
     </div>
-  </div>
+  </ChatBarPanel>
 );

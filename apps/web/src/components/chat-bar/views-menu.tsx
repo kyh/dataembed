@@ -192,8 +192,8 @@ export const ViewsMenu = ({ user }: { user: ReactNode }) => {
         render={
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
+            variant="soft"
+            size="pill"
             aria-label={`Views and data: ${view.name}`}
           />
         }

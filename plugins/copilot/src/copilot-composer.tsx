@@ -3,11 +3,15 @@
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { useHost, usePageContext } from "@repo/plugin-sdk/app";
-import type { BarSize } from "@repo/plugin-sdk/contributions/panels";
-import { Button } from "@repo/ui/components/button";
-import { InputGroup, InputGroupTextarea } from "@repo/ui/components/input-group";
-import { Kbd } from "@repo/ui/components/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import type { BarEvent, BarState } from "@repo/plugin-sdk/contributions/bar-state";
+import {
+  ChatBarButton,
+  ChatBarInput,
+  ChatBarPanel,
+  ChatBarRow,
+  ChatBarTray,
+  useChatBarLaunch,
+} from "@repo/ui/components/chat-bar";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -19,8 +23,7 @@ import {
   PlusIcon,
   SquareIcon,
 } from "lucide-react";
-import { useState } from "react";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { describeTurnContext, toTurnContext } from "./turn-context.ts";
 
@@ -38,79 +41,54 @@ export type ComposerStatus =
 export const acceptsSend = (status: ComposerStatus) =>
   status.kind === "ready" || (status.kind === "running" && !status.sending);
 
-export interface BarSizeProps {
+export interface BarProps {
+  bar: BarState;
   /** The host's views and data button. */
   menu: ReactNode;
-  onSizeChange: (size: BarSize) => void;
-  size: BarSize;
+  onBarEvent: (event: BarEvent) => void;
 }
 
-const BarButton = ({
-  children,
-  label,
-  onClick,
-  shortcut,
-}: {
-  children: ReactNode;
-  label: string;
-  onClick: () => void;
-  shortcut?: string;
-}) => (
-  <Tooltip>
-    <TooltipTrigger
-      render={
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />
-      }
-    >
-      {children}
-    </TooltipTrigger>
-    <TooltipContent side="top">
-      {label}
-      {shortcut === undefined ? null : <Kbd>{shortcut}</Kbd>}
-    </TooltipContent>
-  </Tooltip>
-);
-
 const SizeButtons = ({
+  bar,
+  onBarEvent,
   onNew,
-  onSizeChange,
-  size,
-}: Omit<BarSizeProps, "menu"> & { onNew?: () => void }) => {
+}: Omit<BarProps, "menu"> & { onNew?: () => void }) => {
   const hint = useHotkeyLabel("Mod+J");
-  const folded = size === "folded";
+  const folded = bar.kind === "folded";
 
   return (
     <>
       {folded && onNew ? (
-        <BarButton
+        <ChatBarButton
           label="New thread"
           onClick={() => {
             onNew();
-            onSizeChange("full");
+            onBarEvent("expanded");
           }}
         >
           <PlusIcon />
-        </BarButton>
+        </ChatBarButton>
       ) : null}
-      {size === "peek" ? (
-        <BarButton
+      {bar.kind === "peek" ? (
+        <ChatBarButton
           label="Show the whole conversation"
           onClick={() => {
-            onSizeChange("full");
+            onBarEvent("expanded");
           }}
         >
           <ChevronUpIcon />
-        </BarButton>
+        </ChatBarButton>
       ) : null}
-      <BarButton
+      <ChatBarButton
         label={folded ? "Open the conversation" : "Fold the conversation"}
         shortcut={hint}
+        aria-expanded={!folded}
         onClick={() => {
-          onSizeChange(folded ? "full" : "folded");
+          onBarEvent("toggled");
         }}
       >
         {folded ? <MessageSquareIcon /> : <ChevronDownIcon />}
-      </BarButton>
+      </ChatBarButton>
     </>
   );
 };
@@ -132,7 +110,7 @@ const ContextChip = ({ context }: { context: PageContext }) => {
   return (
     <span
       title="The copilot sees what's on this page"
-      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md bg-fill-hover px-1.5 text-xs font-normal"
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-full bg-fill-hover px-2 text-xs font-normal"
     >
       <AtSignIcon className="size-3 shrink-0" aria-hidden="true" />
       <span className="truncate">{label}</span>
@@ -140,12 +118,13 @@ const ContextChip = ({ context }: { context: PageContext }) => {
   );
 };
 
-interface CopilotComposerProps extends BarSizeProps {
+interface CopilotComposerProps extends BarProps {
   /** After the page chip: what else the next message goes with, such as a new thread's profile. */
   addon?: ReactNode;
-  /** What the box starts with: a message the copilot was asked, for the person to send. */
-  draft?: string;
-  inputRef: Ref<HTMLTextAreaElement>;
+  /** What is typed so far: it outlives the thread it was typed in, which starts on the first send. */
+  draft: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  onDraftChange: (draft: string) => void;
   /** With what the page shows as the message is sent: the copilot reads it for that turn. */
   onSend: (message: string, context: JsonObject) => void;
   status: ComposerStatus;
@@ -154,37 +133,39 @@ interface CopilotComposerProps extends BarSizeProps {
 }
 
 const placeholderOf = ({
-  size,
+  bar,
   status,
   thread,
-}: Pick<CopilotComposerProps, "size" | "status" | "thread">) => {
+}: Pick<CopilotComposerProps, "bar" | "status" | "thread">) => {
   if (status.kind === "off") {
     return status.reason;
   }
 
-  return thread && size === "folded" ? `Continue: ${thread.title}` : "Ask for anything";
+  return thread && bar.kind === "folded" ? `Continue: ${thread.title}` : "Ask anything";
 };
 
 export const CopilotComposer = ({
   addon,
-  draft = "",
+  bar,
+  draft,
   inputRef,
   menu,
+  onBarEvent,
+  onDraftChange,
   onSend,
-  onSizeChange,
-  size,
   status,
   thread,
 }: CopilotComposerProps) => {
   const context = usePageContext();
-  const [value, setValue] = useState(draft);
+  const launch = useChatBarLaunch();
   const off = status.kind === "off";
-  const canSend = acceptsSend(status) && value.trim().length > 0;
+  const canSend = acceptsSend(status) && draft.trim().length > 0;
 
   const submit = () => {
     if (canSend) {
-      setValue("");
-      onSend(value.trim(), toTurnContext(context, window.location.pathname));
+      launch(inputRef.current);
+      onDraftChange("");
+      onSend(draft.trim(), toTurnContext(context, window.location.pathname));
     }
   };
 
@@ -203,52 +184,44 @@ export const CopilotComposer = ({
         submit();
       }}
     >
-      {size === "folded" ? null : (
-        <div className="flex items-center gap-1.5 px-3 pt-2 empty:hidden">
+      <ChatBarPanel>
+        <ChatBarTray>
           <ContextChip context={context} />
           {addon}
-        </div>
-      )}
-      <InputGroup
-        variant="bare"
-        data-disabled={off}
-        className="items-end gap-1 p-2 [&_button]:my-0.5 touch:[&_button]:my-1"
-      >
+        </ChatBarTray>
+      </ChatBarPanel>
+      <ChatBarRow data-disabled={off}>
         {menu}
-        <InputGroupTextarea
+        <ChatBarInput
           ref={inputRef}
           aria-label="Message the copilot"
-          autoFocus={size !== "folded"}
-          value={value}
+          autoFocus={bar.kind !== "folded"}
+          value={draft}
           disabled={off}
-          placeholder={placeholderOf({ size, status, thread })}
-          rows={1}
+          placeholder={placeholderOf({ bar, status, thread })}
           onChange={(event) => {
-            setValue(event.target.value);
+            onDraftChange(event.target.value);
           }}
           onKeyDown={onKeyDown}
-          className="max-h-40 min-h-(--control) placeholder:truncate px-2 py-1.5 touch:py-2"
         />
-        <SizeButtons onNew={thread?.onNew} size={size} onSizeChange={onSizeChange} />
+        <SizeButtons bar={bar} onBarEvent={onBarEvent} onNew={thread?.onNew} />
         {status.kind === "running" ? (
-          <Button
-            type="button"
-            size="icon-sm"
+          <ChatBarButton
+            label={status.stopping ? "Stopping" : "Stop"}
             variant="secondary"
-            aria-label={status.stopping ? "Stopping" : "Stop"}
             loading={status.stopping}
             onClick={() => {
               status.onStop();
             }}
           >
             <SquareIcon className="size-3 fill-current" />
-          </Button>
+          </ChatBarButton>
         ) : (
-          <Button type="submit" size="icon-sm" aria-label="Send" disabled={!canSend}>
+          <ChatBarButton type="submit" label="Send" variant="default" disabled={!canSend}>
             <ArrowUpIcon />
-          </Button>
+          </ChatBarButton>
         )}
-      </InputGroup>
+      </ChatBarRow>
     </form>
   );
 };

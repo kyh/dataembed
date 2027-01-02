@@ -5,20 +5,26 @@ import type { Thread } from "@repo/contract/thread/thread-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
+import { shownIn } from "@repo/plugin-sdk/contributions/bar-state";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
-import { Button } from "@repo/ui/components/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import {
+  ChatBarButton,
+  ChatBarHeader,
+  ChatBarPanel,
+  ChatBarRow,
+  ChatBarTitle,
+} from "@repo/ui/components/chat-bar";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { ConversationArea } from "./conversation-area.tsx";
 import { CopilotComposer } from "./copilot-composer.tsx";
-import type { BarSizeProps, ComposerStatus } from "./copilot-composer.tsx";
+import type { BarProps, ComposerStatus } from "./copilot-composer.tsx";
 import { CopilotError } from "./copilot-error.tsx";
 import { CopilotWelcome } from "./copilot-welcome.tsx";
 import { PersonMessage } from "./person-message.tsx";
@@ -29,36 +35,6 @@ import type { SentMessage } from "./thread-state.ts";
 
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
 
-const HeaderButton = ({
-  children,
-  label,
-  onClick,
-  pressed,
-}: {
-  children: ReactNode;
-  label: string;
-  onClick: () => void;
-  pressed?: boolean;
-}) => (
-  <Tooltip>
-    <TooltipTrigger
-      render={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          aria-pressed={pressed}
-          className="aria-pressed:bg-muted"
-          onClick={onClick}
-        />
-      }
-    >
-      {children}
-    </TooltipTrigger>
-    <TooltipContent side="top">{label}</TooltipContent>
-  </Tooltip>
-);
-
 const startStatus = (unavailable: string | null, pending: boolean) => {
   if (unavailable !== null) {
     return { kind: "off", reason: "The copilot isn't available here." } satisfies ComposerStatus;
@@ -68,19 +44,21 @@ const startStatus = (unavailable: string | null, pending: boolean) => {
 };
 
 const NewThread = ({
+  bar,
   composerRef,
   draft,
   list,
   menu,
+  onBarEvent,
+  onDraftChange,
   onSend,
-  onSizeChange,
   onStarted,
-  size,
   unavailable,
-}: BarSizeProps & {
-  composerRef: Ref<HTMLTextAreaElement>;
+}: BarProps & {
+  composerRef: RefObject<HTMLTextAreaElement | null>;
   draft: string;
   list: ReactNode;
+  onDraftChange: (draft: string) => void;
   onSend: () => void;
   onStarted: (thread: Thread, first: SentMessage) => void;
   unavailable: string | null;
@@ -106,7 +84,7 @@ const NewThread = ({
   );
 
   const start = (message: string, context: JsonObject) => {
-    onSizeChange(size === "folded" ? "peek" : size);
+    onBarEvent("sent");
     onSend();
     starting.mutate({ context, message, profile: profile ?? undefined, workspace: slug });
   };
@@ -115,17 +93,12 @@ const NewThread = ({
 
   return (
     <div className="flex min-h-0 flex-col">
-      <ConversationArea
-        empty={sent === null && unavailable === null}
-        list={list}
-        size={size}
-        className="overflow-y-auto"
-      >
+      <ConversationArea bar={bar} list={list} className="overflow-y-auto overscroll-contain">
         {sent === null ? (
           <CopilotWelcome unavailable={unavailable} />
         ) : (
-          <div className="flex flex-col gap-5 px-3 py-4">
-            <PersonMessage>{sent.message}</PersonMessage>
+          <div className="flex flex-col gap-3.5 px-4 pt-4 pb-3">
+            <PersonMessage gliding>{sent.message}</PersonMessage>
             {starting.isPending ? <LoadingState label="Starting the thread" /> : null}
             {starting.error ? (
               <CopilotError
@@ -155,8 +128,9 @@ const NewThread = ({
         menu={menu}
         onSend={start}
         status={startStatus(unavailable, starting.isPending)}
-        size={size}
-        onSizeChange={onSizeChange}
+        bar={bar}
+        onBarEvent={onBarEvent}
+        onDraftChange={onDraftChange}
       />
     </div>
   );
@@ -164,9 +138,9 @@ const NewThread = ({
 
 export const CopilotDock = ({ context }: PanelProps<"bar">) => {
   const { orpc, slug } = useHost();
-  const { menu, onSizeChange, size } = context;
+  const { menu, onEvent, state: bar } = context;
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [draft, setDraft] = useState(context.asked);
+  const [draft, setDraft] = useState(context.asked ?? "");
 
   const [activeId, setActiveId] = useState<string | null>(() =>
     context.asked === null ? readStored(threadKeyOf(slug)) : null,
@@ -193,13 +167,13 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
   const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
-    setDraft(null);
     setActiveId(threadId);
     writeStored(threadKeyOf(slug), threadId);
     setView("chat");
   };
 
-  const listing = view === "history" && size === "full";
+  const shown = shownIn(bar);
+  const listing = view === "history" && shown === "full";
 
   const list = listing ? (
     <ThreadList
@@ -222,12 +196,14 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
         <ThreadConversation
           key={active.id}
           composerRef={composer}
+          draft={draft}
           first={startedActive?.first ?? null}
           list={list}
           menu={menu}
-          size={size}
+          bar={bar}
           thread={active}
-          onSizeChange={onSizeChange}
+          onBarEvent={onEvent}
+          onDraftChange={setDraft}
           onNew={() => {
             openThread(null);
           }}
@@ -241,11 +217,9 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
 
     if (threads.kind !== "ready") {
       return (
-        <ReadFallback
-          className="p-3"
-          read={threads}
-          loading={<div className="h-[calc(var(--control)+1rem)]" />}
-        />
+        <ChatBarRow className="items-center px-4">
+          <ReadFallback read={threads} loading={null} />
+        </ChatBarRow>
       );
     }
 
@@ -253,15 +227,16 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
       <NewThread
         key={activeId}
         composerRef={composer}
-        draft={draft ?? ""}
+        draft={draft}
+        onDraftChange={setDraft}
         list={list}
         menu={menu}
-        size={size}
+        bar={bar}
         unavailable={threads.data.unavailable}
         onSend={() => {
           setView("chat");
         }}
-        onSizeChange={onSizeChange}
+        onBarEvent={onEvent}
         onStarted={(thread, first) => {
           setStarted({ first, thread });
           openThread(thread.id);
@@ -272,46 +247,46 @@ export const CopilotDock = ({ context }: PanelProps<"bar">) => {
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: opened, or back from the list of threads, the composer can take it only once the render that shows it has committed
   useEffect(() => {
-    if (view === "chat" && size === "full") {
+    if (view === "chat" && bar.kind === "full") {
       composer.current?.focus();
     }
-  }, [size, view]);
+  }, [bar.kind, view]);
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from anywhere in the open conversation folds it
     <div
       className="flex min-h-0 flex-col"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented && size !== "folded") {
+        if (event.key === "Escape" && !event.defaultPrevented && bar.kind !== "folded") {
           event.stopPropagation();
-          onSizeChange("folded");
+          onEvent("folded");
           composer.current?.focus();
         }
       }}
     >
-      {size === "full" ? (
-        <header className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
-          <HeaderButton
-            label="Threads"
-            pressed={listing}
-            onClick={() => {
-              setView(listing ? "chat" : "history");
-            }}
-          >
-            <HistoryIcon />
-          </HeaderButton>
-          <h2 className="min-w-0 flex-1 truncate px-1 text-(length:--ui-text) font-[560]">
-            {listing ? "Threads" : (active?.title ?? "New thread")}
-          </h2>
-          <HeaderButton
-            label="New thread"
-            onClick={() => {
-              openThread(null);
-            }}
-          >
-            <PlusIcon />
-          </HeaderButton>
-        </header>
+      {shown === "full" ? (
+        <ChatBarPanel>
+          <ChatBarHeader>
+            <ChatBarButton
+              label="Threads"
+              aria-pressed={listing}
+              onClick={() => {
+                setView(listing ? "chat" : "history");
+              }}
+            >
+              <HistoryIcon />
+            </ChatBarButton>
+            <ChatBarTitle>{listing ? "Threads" : (active?.title ?? "New thread")}</ChatBarTitle>
+            <ChatBarButton
+              label="New thread"
+              onClick={() => {
+                openThread(null);
+              }}
+            >
+              <PlusIcon />
+            </ChatBarButton>
+          </ChatBarHeader>
+        </ChatBarPanel>
       ) : null}
       {renderChat()}
     </div>

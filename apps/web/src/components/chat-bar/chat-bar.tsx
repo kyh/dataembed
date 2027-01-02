@@ -1,8 +1,8 @@
 "use client";
 
 import { useIsHydrated } from "@base-ui/utils/hydration";
+import { ChatBar, ChatBarRow } from "@repo/ui/components/chat-bar";
 import { Kbd } from "@repo/ui/components/kbd";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { SearchIcon } from "lucide-react";
@@ -22,17 +22,15 @@ import { ViewsMenu } from "./views-menu.tsx";
 const STRIP =
   "relative z-20 h-[calc(var(--control)+2rem+env(safe-area-inset-bottom))] shrink-0 md:h-[calc(var(--control)+2rem)]";
 
-const BAR =
-  "absolute inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mx-auto max-w-160 overflow-hidden rounded-(--pop-radius) bg-popover text-popover-foreground shadow-pop md:bottom-2";
-
-const ROW = "h-[calc(var(--control)+1rem)]";
+const PLACE =
+  "absolute inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mx-auto max-w-160 md:bottom-2";
 
 /** The strip under the page that holds the bar, before the bar can say who fills it. */
 export const ChatBarSkeleton = () => (
   <div className={STRIP}>
-    <div className={BAR}>
-      <div className={ROW} />
-    </div>
+    <ChatBar aria-busy="true" className={PLACE}>
+      <ChatBarRow />
+    </ChatBar>
   </div>
 );
 
@@ -41,18 +39,18 @@ const SearchBar = ({ menu }: { menu: ReactNode }) => {
   const hint = useHotkeyLabel(SHORTCUTS.commandMenu.defaultHotkey);
 
   return (
-    <div className="flex items-center ps-2">
+    <ChatBarRow className="items-center">
       {menu}
       <button
         type="button"
         onClick={openCommandMenu}
-        className="flex h-[calc(var(--control)+1rem)] min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-(length:--ui-text) text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="flex h-(--control) min-w-0 flex-1 items-center gap-2.5 rounded-full px-2 text-left text-(length:--ui-text) text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">Search records, pages and actions</span>
         <Kbd>{hint}</Kbd>
       </button>
-    </div>
+    </ChatBarRow>
   );
 };
 
@@ -61,7 +59,7 @@ const SearchBar = ({ menu }: { menu: ReactNode }) => {
  * the conversation that unfolds from it, over the page; with nobody there (AI off, the copilot
  * hidden) it opens search. Its first button opens the views and data.
  */
-export const ChatBar = ({ user }: { user: ReactNode }) => {
+export const ShellChatBar = ({ user }: { user: ReactNode }) => {
   const bar = useChatBar();
   const hydrated = useIsHydrated();
   const occupant = barOccupantOf(useLayout(SHELL));
@@ -69,7 +67,7 @@ export const ChatBar = ({ user }: { user: ReactNode }) => {
   useHotkey(
     SHORTCUTS.chatBar,
     () => {
-      bar?.setSize(bar.size === "folded" ? "full" : "folded");
+      bar?.send("toggled");
     },
     { enabled: bar !== null && occupant !== null },
   );
@@ -89,14 +87,14 @@ export const ChatBar = ({ user }: { user: ReactNode }) => {
 
     return panel ? (
       <ContributionBoundary id={occupant.id} title={occupant.title}>
-        <Suspense fallback={<Skeleton className={ROW} />}>
+        <Suspense fallback={<ChatBarRow aria-busy="true" />}>
           <panel.Component
             key={bar.asked.asks}
             context={{
               asked: bar.asked.message,
               menu,
-              onSizeChange: bar.setSize,
-              size: bar.size,
+              onEvent: bar.send,
+              state: bar.state,
             }}
             options={occupant.options}
           />
@@ -109,9 +107,13 @@ export const ChatBar = ({ user }: { user: ReactNode }) => {
 
   return (
     <div className={STRIP}>
-      <section aria-label={occupant?.title ?? "Search"} data-chat-bar="" className={BAR}>
+      <ChatBar
+        aria-label={occupant?.title ?? "Search"}
+        open={occupant !== null && bar.state.kind !== "folded"}
+        className={PLACE}
+      >
         {renderOccupant()}
-      </section>
+      </ChatBar>
     </div>
   );
 };

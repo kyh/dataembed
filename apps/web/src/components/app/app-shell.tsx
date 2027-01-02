@@ -9,7 +9,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { useChatBar } from "#/components/chat-bar/chat-bar-provider.tsx";
-import { ChatBar, ChatBarSkeleton } from "#/components/chat-bar/chat-bar.tsx";
+import { ChatBarSkeleton, ShellChatBar } from "#/components/chat-bar/chat-bar.tsx";
 import { LayoutEditorProvider, useLayoutEditor } from "#/components/layout/layout-editor.tsx";
 import { panelOptionsParser } from "#/components/layout/panel-options.ts";
 import { siteConfig } from "#/lib/site-config.ts";
@@ -100,7 +100,7 @@ const AppFrame = ({ children, modal, user }: AppShellProps) => {
   };
 
   const foldBar = () => {
-    bar?.setSize("folded");
+    bar?.send("folded");
   };
 
   const page = <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>;
@@ -140,7 +140,7 @@ const AppFrame = ({ children, modal, user }: AppShellProps) => {
               {page}
             </div>
           </div>
-          <ChatBar user={user} />
+          <ShellChatBar user={user} />
         </div>
         {sheet}
       </div>

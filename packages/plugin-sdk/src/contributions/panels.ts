@@ -7,6 +7,7 @@ import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
+import type { BarEvent, BarState } from "./bar-state.ts";
 import type { ComponentBinding } from "./base.ts";
 
 /** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
@@ -35,12 +36,6 @@ export interface RecordPlaceContext {
   save: (field: Field, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
-/**
- * How much of the chat bar shows: `folded` the row people type in, `peek` the end of the
- * conversation above it, `full` the conversation with its header.
- */
-export type BarSize = "folded" | "full" | "peek";
-
 /** A section may move only between additive places of one surface, so a moved section's context type never changes. */
 export interface PlaceContexts {
   home: object;
@@ -51,9 +46,9 @@ export interface PlaceContexts {
     asked: string | null;
     /** The host's button for the views and data, which the panel draws first in the bar's row. */
     menu: ReactNode;
-    /** The host folds it too, when the page is pressed or by the shortcut. */
-    onSizeChange: (size: BarSize) => void;
-    size: BarSize;
+    /** The host moves it too: it folds when the page is pressed. */
+    onEvent: (event: BarEvent) => void;
+    state: BarState;
   };
   rail: object;
   sidebar: object;

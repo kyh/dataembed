@@ -31,7 +31,7 @@ export const ProfilePicker = ({
       <DropdownMenuTrigger
         aria-label={`Profile: ${current?.title ?? "none"}`}
         title="What the copilot is told about how to work in this thread"
-        className="inline-flex h-6 max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-md bg-fill-hover px-1.5 text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="inline-flex h-6 max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-full bg-fill-hover px-2 text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <UserRoundCogIcon className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">{current?.title ?? "No profile"}</span>

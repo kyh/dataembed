@@ -3,6 +3,7 @@
 import { isRetryable } from "@repo/contract/failure";
 import type { Thread } from "@repo/contract/thread/thread-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
+import { shownIn } from "@repo/plugin-sdk/contributions/bar-state";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Button } from "@repo/ui/components/button";
 import { Message, MessageContent } from "@repo/ui/components/message";
@@ -16,49 +17,26 @@ import {
   useMessageScroller,
 } from "@repo/ui/components/message-scroller";
 import { Trace } from "@repo/ui/components/trace";
+import { cn } from "cn";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { ConversationArea } from "./conversation-area.tsx";
 import { acceptsSend, CopilotComposer } from "./copilot-composer.tsx";
-import type { BarSizeProps, ComposerStatus } from "./copilot-composer.tsx";
+import type { BarProps, ComposerStatus } from "./copilot-composer.tsx";
 import { CopilotError } from "./copilot-error.tsx";
 import { CopilotMarkdown } from "./copilot-markdown.tsx";
 import { PersonMessage } from "./person-message.tsx";
+import { latestTurn, toBlocks } from "./thread-blocks.ts";
+import type { MessageItem } from "./thread-blocks.ts";
 import { CallBlock } from "./thread-items.tsx";
-import { hasText, threadPhase } from "./thread-state.ts";
-import type { Outgoing, SentMessage, ThreadItem, ThreadPhase, ToolCall } from "./thread-state.ts";
+import { threadPhase } from "./thread-state.ts";
+import type { Outgoing, SentMessage, ThreadPhase } from "./thread-state.ts";
 import { useThread } from "./use-thread.ts";
 
-type MessageItem = Extract<ThreadItem, { kind: "message" }>;
-
-type Block =
-  | { item: MessageItem; kind: "message" }
-  | { calls: ToolCall[]; id: string; kind: "trace" };
-
-const toBlocks = (items: readonly ThreadItem[]) => {
-  const blocks: Block[] = [];
-
-  for (const item of items) {
-    const last = blocks.at(-1);
-
-    if (item.kind === "message") {
-      if (hasText(item)) {
-        blocks.push({ item, kind: "message" });
-      }
-    } else if (last?.kind === "trace") {
-      last.calls.push(item.call);
-    } else {
-      blocks.push({ calls: [item.call], id: item.id, kind: "trace" });
-    }
-  }
-
-  return blocks;
-};
-
-const ThreadMessage = ({ item }: { item: MessageItem }) =>
+const ThreadMessage = ({ gliding, item }: { gliding: boolean; item: MessageItem }) =>
   item.role === "user" ? (
-    <PersonMessage>{item.text}</PersonMessage>
+    <PersonMessage gliding={gliding}>{item.text}</PersonMessage>
   ) : (
     <Message>
       <MessageContent className="leading-relaxed">
@@ -188,11 +166,11 @@ const OutgoingBubble = ({
 }) => {
   switch (outgoing.kind) {
     case "sending": {
-      return <PersonMessage className="opacity-60">{outgoing.text}</PersonMessage>;
+      return <PersonMessage gliding>{outgoing.text}</PersonMessage>;
     }
 
     case "accepted": {
-      return <PersonMessage>{outgoing.text}</PersonMessage>;
+      return <PersonMessage gliding>{outgoing.text}</PersonMessage>;
     }
 
     case "failed": {
@@ -211,11 +189,13 @@ const OutgoingBubble = ({
   }
 };
 
-interface ThreadConversationProps extends BarSizeProps {
-  composerRef: Ref<HTMLTextAreaElement>;
+interface ThreadConversationProps extends BarProps {
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+  draft: string;
   /** The message the thread was just started with, or null for one opened later. */
   first: SentMessage | null;
   list: ReactNode;
+  onDraftChange: (draft: string) => void;
   onNew: () => void;
   /** The person sent a message here, a new one or a failed one again. */
   onSend: () => void;
@@ -223,31 +203,40 @@ interface ThreadConversationProps extends BarSizeProps {
 }
 
 const Conversation = ({
+  bar,
   composerRef,
+  draft,
   first,
   list,
   menu,
+  onBarEvent,
+  onDraftChange,
   onNew,
   onSend,
-  onSizeChange,
-  size,
   thread,
 }: ThreadConversationProps) => {
   const { resend, retry, send, sending, state, stop } = useThread(
     thread.id,
     first,
-    size !== "folded",
+    bar.kind !== "folded",
   );
 
   const { scrollToEnd } = useMessageScroller();
   const phase = threadPhase(state, thread.spent);
   const status = composerStatus(phase, sending, stop);
-  const blocks = toBlocks(state.items);
+  const shown = shownIn(bar);
+  const asking = state.outbox.some(({ kind }) => kind !== "failed");
+  const whole = toBlocks(state.items);
+  const blocks = shown === "peek" ? latestTurn(whole, asking) : whole;
+
+  const lastAsked = blocks.findLast(
+    (block) => block.kind === "message" && block.item.role === "user",
+  );
 
   const sendMessage = (message: string, context: JsonObject) => {
     scrollToEnd();
     send(message, context);
-    onSizeChange(size === "folded" ? "peek" : size);
+    onBarEvent("sent");
     onSend();
   };
 
@@ -259,26 +248,34 @@ const Conversation = ({
 
   return (
     <div className="flex min-h-0 flex-col">
-      <ConversationArea list={list} size={size}>
-        <MessageScroller className="flex-1">
-          <MessageScrollerViewport>
+      <ConversationArea bar={bar} list={list}>
+        <MessageScroller>
+          <MessageScrollerViewport className="[scrollbar-gutter:auto]">
             <MessageScrollerContent
+              key={shown}
               aria-busy={
                 phase.kind === "opening" || phase.kind === "working" || phase.kind === "stopping"
               }
-              className="gap-5 px-3 py-4"
+              className="gap-3.5 overflow-y-clip px-4 pt-4 pb-3"
             >
               {blocks.map((block) => {
                 const id = block.kind === "message" ? block.item.id : block.id;
 
                 return (
-                  <MessageScrollerItem key={id} messageId={id}>
+                  <MessageScrollerItem
+                    key={id}
+                    messageId={id}
+                    className={cn(
+                      "has-[>[data-slot=trace]:empty]:hidden",
+                      shown === "peek" && "[content-visibility:visible]",
+                    )}
+                  >
                     {block.kind === "message" ? (
-                      <ThreadMessage item={block.item} />
+                      <ThreadMessage gliding={block === lastAsked} item={block.item} />
                     ) : (
-                      <Trace>
+                      <Trace className="empty:hidden">
                         {block.calls.map((call) => (
-                          <CallBlock key={call.id} call={call} />
+                          <CallBlock key={call.id} call={call} waitingOnly={block.waitingOnly} />
                         ))}
                       </Trace>
                     )}
@@ -305,12 +302,14 @@ const Conversation = ({
         </MessageScroller>
       </ConversationArea>
       <CopilotComposer
+        bar={bar}
+        draft={draft}
         inputRef={composerRef}
         menu={menu}
-        size={size}
         status={status}
+        onBarEvent={onBarEvent}
+        onDraftChange={onDraftChange}
         onSend={sendMessage}
-        onSizeChange={onSizeChange}
         thread={{ onNew, title: thread.title }}
       />
     </div>
