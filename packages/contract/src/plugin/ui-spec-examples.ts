@@ -439,6 +439,46 @@ export const UI_SPEC_EXAMPLES = {
     },
     { changesByMonth },
   ),
+  split: home(
+    {
+      aside: [
+        {
+          items: [
+            {
+              format: "compact",
+              label: "MW in all",
+              value: { $data: "all", path: "rows.0.measure1" },
+            },
+          ],
+          type: "kpis",
+        },
+        { prompts: ["Which stage grew the most this year?"], type: "ask" },
+      ],
+      children: [
+        {
+          children: [
+            {
+              category: "stage",
+              data: "capacityByStage",
+              format: "compact",
+              series: [{ column: "measure1", label: "MW" }],
+              type: "bars",
+            },
+          ],
+          title: "Capacity by stage",
+          type: "section",
+        },
+      ],
+      type: "split",
+    },
+    {
+      all: {
+        input: { measures: [{ field: "capacity_mw", fn: "sum" }], object: "projects" },
+        procedure: "records.aggregate",
+      },
+      capacityByStage,
+    },
+  ),
   segmentedBar: boundExample(
     {
       category: "stage",
@@ -613,11 +653,12 @@ export const uiSpecExamplesOf = () =>
 
 /** How a dashboard reads well, beyond what each node's schema says: agents get these with the examples. */
 export const DASHBOARD_RULES = [
-  "A dashboard reads top down: filters first (a periodFilter, selectFilters), then a kpis strip of the few numbers that matter, then sections of charts in grid rows, then detail tables.",
+  "A page is one view, not a wall of cards: a split at its root. Its aside holds two to four kpis (the first is the one that matters most), one chips selectFilter and an ask with prompts for what the page leaves out; its children are one section with the single chart that answers the page's question, then one with the records worth opening. Leave the rest to the chat bar.",
+  "Only when asked for a dashboard: filters first (a periodFilter, selectFilters), then a kpis strip of the few numbers that matter, then sections of charts in grid rows, then detail tables.",
   "Each headline number and chart near the top says something the others there don't: never a count beside its own share, or the same numbers in a second chart. Detail further down may break them down again.",
   "Give a number its change only from real data: a previous binding that reads the period before (previousStart, previousEnd). Leave previous out rather than repeat the current value or guess.",
   "When the last period is still in progress (this month), say so in its card's description and set the time series' forecastFrom to it, so it draws dashed instead of looking like a fall.",
   "Titles name what is shown in a few plain words, never a question or a generic heading (Overview, Key insights). Category labels read as people write them: Health & beauty, not health_beauty; dates stay ISO (2026-10-08, 2026-10) and charts print them.",
-  "Pick the chart for the question: change over time a timeSeries, a ranking bars or a leaderboard, parts of a whole a donut (six slices at most) or segmentedBar, steps a funnel, two numbers together a scatter. Every chart sits in a card with a title.",
+  "Pick the chart for the question: change over time a timeSeries, a ranking bars or a leaderboard, parts of a whole a donut (six slices at most) or segmentedBar, steps a funnel, two numbers together a scatter. Every chart has a title: its section's in a split, its card's elsewhere.",
   'Write SQL so each column is one thing with a plain name, already aggregated to what the node draws; pass filter values as params ($1::date) through { "$filter" }, never into the SQL text. All time passes null: ($1::date IS NULL OR day >= $1::date) AND ($2::date IS NULL OR day < $2::date + 1).',
 ] as const;

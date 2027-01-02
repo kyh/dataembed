@@ -63,10 +63,13 @@ export const datumTooltip = <TDatum>(
 const PERCENT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, style: "percent" });
 
 const AXIS_LABEL_LENGTH = 24;
+const AXIS_LABEL_END = 9;
 
-/** A category's name on an axis, cut before it takes the room the marks need. */
+/** A category's name on an axis, cut in its middle: names that start alike differ at the end. */
 export const axisLabelOf = (label: string) =>
-  label.length > AXIS_LABEL_LENGTH ? `${label.slice(0, AXIS_LABEL_LENGTH - 1).trimEnd()}…` : label;
+  label.length > AXIS_LABEL_LENGTH
+    ? `${label.slice(0, AXIS_LABEL_LENGTH - AXIS_LABEL_END - 1).trimEnd()}…${label.slice(-AXIS_LABEL_END).trimStart()}`
+    : label;
 
 /** A row's share of a total, as a percent with one decimal at most. */
 export const percentOf = (value: number, total: number) =>

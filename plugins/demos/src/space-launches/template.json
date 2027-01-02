@@ -350,37 +350,6 @@
                       ]
                     }
                   },
-                  "failedBefore": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "launch"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "launch.launched_at"
-                            },
-                            "operator": "isBetween",
-                            "value": ["{{beforeStart}}", "{{beforeEnd}}"]
-                          },
-                          {
-                            "field": {
-                              "$field": "launch.outcome"
-                            },
-                            "operator": "eq",
-                            "value": "failure"
-                          }
-                        ]
-                      },
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
                   "byMonth": {
                     "procedure": "records.aggregate",
                     "input": {
@@ -425,117 +394,6 @@
                       "limit": 50
                     }
                   },
-                  "operators": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "launch"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "launch.launched_at"
-                            },
-                            "operator": "isBetween",
-                            "value": ["{{yearStart}}", "{{last}}"]
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "launch.operator"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
-                  "byOrbit": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "launch"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "launch.launched_at"
-                            },
-                            "operator": "isBetween",
-                            "value": ["{{yearStart}}", "{{last}}"]
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "launch.orbit"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
-                  "rockets": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "launch"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "launch.launched_at"
-                            },
-                            "operator": "isBetween",
-                            "value": ["{{yearStart}}", "{{last}}"]
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "launch.rocket"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "sum",
-                          "field": {
-                            "$field": "launch.payload_t"
-                          }
-                        },
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
                   "failures": {
                     "procedure": "records.list",
                     "input": {
@@ -566,9 +424,8 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "kpis",
                       "items": [
@@ -594,25 +451,12 @@
                             "$data": "now",
                             "path": "rows.0.measure2"
                           },
-                          "previous": {
-                            "$data": "before",
-                            "path": "rows.0.measure2"
-                          },
-                          "format": "number",
-                          "trend": {
-                            "data": "byMonth",
-                            "x": "group1",
-                            "y": "measure2"
-                          }
+                          "format": "number"
                         },
                         {
-                          "label": "Failed launches",
+                          "label": "Failures",
                           "value": {
                             "$data": "failed",
-                            "path": "rows.0.measure1"
-                          },
-                          "previous": {
-                            "$data": "failedBefore",
                             "path": "rows.0.measure1"
                           },
                           "goodWhen": "down"
@@ -622,12 +466,23 @@
                     {
                       "type": "text",
                       "tone": "muted",
-                      "text": "From {{yearStartWords}}, compared with {{beforeStartWords}} to {{beforeEndWords}}."
+                      "text": "{{yearStartWords}} to {{lastWords}}, against {{beforeStartWords}} to {{beforeEndWords}}."
                     },
                     {
-                      "type": "card",
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": [
+                        "Who launched the most?",
+                        "Which rocket lifts the most?",
+                        "Where do launches go?"
+                      ]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
                       "title": "Launch sites",
-                      "description": "Sized by launches in the last three years",
+                      "description": "Sized by launches since {{first}}",
                       "children": [
                         {
                           "type": "pointMap",
@@ -648,86 +503,7 @@
                       ]
                     },
                     {
-                      "type": "grid",
-                      "columns": 3,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "Launches by month",
-                          "span": 2,
-                          "children": [
-                            {
-                              "type": "timeSeries",
-                              "data": "byMonth",
-                              "x": "group1",
-                              "kind": "area",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Launches"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "type": "card",
-                          "title": "Where they went in the last year",
-                          "children": [
-                            {
-                              "type": "donut",
-                              "data": "byOrbit",
-                              "category": {
-                                "$field": "launch.orbit"
-                              },
-                              "value": "measure1",
-                              "total": "Launches"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "Who launched in the last year",
-                          "children": [
-                            {
-                              "type": "leaderboard",
-                              "data": "operators",
-                              "label": "group1",
-                              "value": "measure1",
-                              "limit": 10
-                            }
-                          ]
-                        },
-                        {
-                          "type": "card",
-                          "title": "Tonnes by rocket",
-                          "description": "What each carried in the last year",
-                          "children": [
-                            {
-                              "type": "bars",
-                              "data": "rockets",
-                              "category": "group1",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Tonnes"
-                                }
-                              ],
-                              "format": "number",
-                              "limit": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "card",
+                      "type": "section",
                       "title": "What went wrong",
                       "description": "Failures and partial failures, latest first",
                       "children": [

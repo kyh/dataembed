@@ -20,9 +20,11 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 import { Switch } from "@repo/ui/components/switch";
+import { cn } from "cn";
 import { CalendarIcon } from "lucide-react";
 import { use, useId, useState } from "react";
 
+import { useSplitPart } from "./spec-split.tsx";
 import { SpecFilterSetContext, useSpecScope } from "./use-spec-data.ts";
 
 const DEFAULT_PRESETS: readonly PeriodPreset[] = ["7d", "30d", "90d", "12m"];
@@ -161,6 +163,7 @@ const chosenOf = (value: string | readonly string[] | null) => {
 export const SelectFilter = ({ node }: { node: UiNodeOf<"selectFilter"> }) => {
   const { values } = useSpecScope().filters;
   const setFilter = use(SpecFilterSetContext);
+  const aside = useSplitPart() === "aside";
   const value = values.get(node.name);
 
   if (value?.kind !== "select") {
@@ -181,9 +184,21 @@ export const SelectFilter = ({ node }: { node: UiNodeOf<"selectFilter"> }) => {
     return (
       <fieldset
         aria-label={node.label}
-        className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0"
+        className={cn(
+          "flex min-w-0",
+          aside
+            ? "-mx-2 gap-1 overflow-x-auto @max-2xl:mask-r-from-90% @max-2xl:pe-8 @2xl:flex-col @2xl:gap-0"
+            : "flex-wrap items-center gap-1.5",
+        )}
       >
-        <span className="me-1 text-sm text-muted-foreground">{node.label}</span>
+        <span
+          className={cn(
+            "text-sm text-muted-foreground",
+            aside ? "px-2 pb-1 @max-2xl:hidden" : "me-1",
+          )}
+        >
+          {node.label}
+        </span>
         <ChipButton
           pressed={chosen.length === 0}
           onClick={() => {
@@ -281,13 +296,21 @@ const ChipButton = ({
   children: string;
   onClick: () => void;
   pressed: boolean;
-}) => (
-  <Button
-    aria-pressed={pressed}
-    size="sm"
-    variant={pressed ? "default" : "secondary"}
-    onClick={onClick}
-  >
-    {children}
-  </Button>
-);
+}) => {
+  const aside = useSplitPart() === "aside";
+  const standing = pressed ? "default" : "secondary";
+
+  return (
+    <Button
+      aria-pressed={pressed}
+      className={cn(aside && "max-w-full shrink-0 justify-start")}
+      size="sm"
+      variant={aside ? "ghost" : standing}
+      onClick={onClick}
+    >
+      <span className="truncate" title={children}>
+        {children}
+      </span>
+    </Button>
+  );
+};

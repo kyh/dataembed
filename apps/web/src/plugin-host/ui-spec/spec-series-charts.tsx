@@ -29,6 +29,7 @@ import {
   RowsFrame,
   valuesOf,
 } from "./spec-rows-frame.tsx";
+import { useChartHeight } from "./spec-split.tsx";
 import { useBoundRows } from "./use-bound-rows.ts";
 
 const TimeSeriesChart = ({
@@ -40,6 +41,7 @@ const TimeSeriesChart = ({
   previous: SpecRows | null;
   rows: SpecRows;
 }) => {
+  const height = useChartHeight();
   const { format, formatTick } = formatsOf(node.format, node.currency);
 
   const table = useMemo(() => {
@@ -77,6 +79,7 @@ const TimeSeriesChart = ({
       forecastFrom={table.forecastFrom}
       format={format}
       formatTick={formatTick}
+      height={height}
       kind={node.kind ?? "line"}
       previous={table.previous}
       references={node.references}
@@ -327,6 +330,7 @@ const Distribution = ({ node, rows }: { node: UiNodeOf<"distribution">; rows: Sp
 export const SpecDistribution = chartWithRows(Distribution);
 
 const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows }) => {
+  const height = useChartHeight();
   const { format, formatTick } = formatsOf(node.format, node.currency);
 
   const steps = useMemo(
@@ -343,6 +347,7 @@ const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows
       ariaLabel={node.value}
       format={format}
       formatTick={formatTick}
+      height={height}
       steps={steps}
       total={node.total}
     />
@@ -352,6 +357,8 @@ const Waterfall = ({ node, rows }: { node: UiNodeOf<"waterfall">; rows: SpecRows
 export const SpecWaterfall = chartWithRows(Waterfall);
 
 const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) => {
+  const height = useChartHeight();
+
   const points = useMemo(
     () =>
       rows.rows.flatMap((row) => {
@@ -383,6 +390,7 @@ const Scatter = ({ node, rows }: { node: UiNodeOf<"scatter">; rows: SpecRows }) 
   return (
     <ScatterChart
       ariaLabel={`${axes.y.label} by ${axes.x.label}`}
+      height={height}
       points={points}
       trend={node.trend}
       x={axes.x}

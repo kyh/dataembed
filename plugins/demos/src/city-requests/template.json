@@ -653,166 +653,6 @@
                       ]
                     }
                   },
-                  "all": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
-                  "byWeek": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "request.opened_at"
-                          },
-                          "bucket": "week"
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
-                  "byStatus": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "request.status"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
-                  "places": {
-                    "procedure": "records.list",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "sorts": [
-                        {
-                          "field": {
-                            "$field": "request.opened_at"
-                          },
-                          "direction": "desc"
-                        }
-                      ],
-                      "limit": 200
-                    }
-                  },
-                  "byCategory": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "request.category"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ],
-                      "sort": {
-                        "by": "measure",
-                        "direction": "desc"
-                      }
-                    }
-                  },
                   "speed": {
                     "procedure": "records.aggregate",
                     "input": {
@@ -860,44 +700,6 @@
                       }
                     }
                   },
-                  "grid": {
-                    "procedure": "records.aggregate",
-                    "input": {
-                      "object": {
-                        "$object": "request"
-                      },
-                      "filter": {
-                        "conditions": [
-                          {
-                            "field": {
-                              "$field": "request.borough"
-                            },
-                            "operator": "eq",
-                            "value": {
-                              "$filter": "borough"
-                            }
-                          }
-                        ]
-                      },
-                      "groupBy": [
-                        {
-                          "field": {
-                            "$field": "request.category"
-                          }
-                        },
-                        {
-                          "field": {
-                            "$field": "request.borough"
-                          }
-                        }
-                      ],
-                      "measures": [
-                        {
-                          "fn": "count"
-                        }
-                      ]
-                    }
-                  },
                   "waiting": {
                     "procedure": "records.list",
                     "input": {
@@ -937,60 +739,25 @@
                   }
                 },
                 "root": {
-                  "type": "stack",
-                  "gap": "lg",
-                  "children": [
-                    {
-                      "type": "stack",
-                      "direction": "horizontal",
-                      "gap": "sm",
-                      "children": [
-                        {
-                          "type": "selectFilter",
-                          "name": "borough",
-                          "label": "Borough",
-                          "style": "chips",
-                          "options": [
-                            {
-                              "label": "Brooklyn",
-                              "value": "Brooklyn"
-                            },
-                            {
-                              "label": "Queens",
-                              "value": "Queens"
-                            },
-                            {
-                              "label": "Manhattan",
-                              "value": "Manhattan"
-                            },
-                            {
-                              "label": "Bronx",
-                              "value": "Bronx"
-                            },
-                            {
-                              "label": "Staten Island",
-                              "value": "Staten Island"
-                            }
-                          ]
-                        }
-                      ]
-                    },
+                  "type": "split",
+                  "aside": [
                     {
                       "type": "kpis",
                       "items": [
                         {
-                          "label": "Requests",
-                          "value": {
-                            "$data": "all",
-                            "path": "rows.0.measure1"
-                          }
-                        },
-                        {
-                          "label": "Not closed yet",
+                          "label": "New York requests not closed yet",
                           "value": {
                             "$data": "open",
                             "path": "rows.0.measure1"
                           }
+                        },
+                        {
+                          "label": "Days to close",
+                          "value": {
+                            "$data": "closed",
+                            "path": "rows.0.measure2"
+                          },
+                          "format": "number"
                         },
                         {
                           "label": "Closed",
@@ -998,134 +765,70 @@
                             "$data": "closed",
                             "path": "rows.0.measure1"
                           }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "selectFilter",
+                      "name": "borough",
+                      "label": "Borough",
+                      "style": "chips",
+                      "options": [
+                        {
+                          "label": "Brooklyn",
+                          "value": "Brooklyn"
                         },
                         {
-                          "label": "Average days to close",
-                          "value": {
-                            "$data": "closed",
-                            "path": "rows.0.measure2"
-                          },
-                          "format": "number"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "segmentedBar",
-                      "data": "byStatus",
-                      "category": {
-                        "$field": "request.status"
-                      },
-                      "value": "measure1"
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "Where they are",
-                          "description": "The latest 200, by longitude and latitude",
-                          "children": [
-                            {
-                              "type": "scatter",
-                              "data": "places",
-                              "x": {
-                                "column": {
-                                  "$field": "request.longitude"
-                                },
-                                "label": "Longitude"
-                              },
-                              "y": {
-                                "column": {
-                                  "$field": "request.latitude"
-                                },
-                                "label": "Latitude"
-                              },
-                              "by": {
-                                "$field": "request.borough"
-                              },
-                              "label": {
-                                "$field": "request.problem"
-                              }
-                            }
-                          ]
+                          "label": "Queens",
+                          "value": "Queens"
                         },
                         {
-                          "type": "card",
-                          "title": "Opened by week",
-                          "description": "The first and last weeks are part weeks",
-                          "children": [
-                            {
-                              "type": "timeSeries",
-                              "data": "byWeek",
-                              "x": "group1",
-                              "kind": "area",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Requests"
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "grid",
-                      "columns": 2,
-                      "children": [
-                        {
-                          "type": "card",
-                          "title": "What people report",
-                          "children": [
-                            {
-                              "type": "bars",
-                              "data": "byCategory",
-                              "category": "group1",
-                              "series": [
-                                {
-                                  "column": "measure1",
-                                  "label": "Requests"
-                                }
-                              ],
-                              "limit": 12
-                            }
-                          ]
+                          "label": "Manhattan",
+                          "value": "Manhattan"
                         },
                         {
-                          "type": "card",
-                          "title": "Slowest to close",
-                          "description": "Average days, for the ones that closed",
-                          "children": [
-                            {
-                              "type": "leaderboard",
-                              "data": "speed",
-                              "label": "group1",
-                              "value": "measure1",
-                              "format": "number",
-                              "limit": 10
-                            }
-                          ]
+                          "label": "Bronx",
+                          "value": "Bronx"
+                        },
+                        {
+                          "label": "Staten Island",
+                          "value": "Staten Island"
                         }
                       ]
                     },
                     {
-                      "type": "card",
-                      "title": "Category by borough",
-                      "description": "Requests in each",
+                      "type": "ask",
+                      "placeholder": "Ask for more",
+                      "prompts": [
+                        "What do people report most?",
+                        "Which streets come up again and again?",
+                        "Is the backlog growing?"
+                      ]
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "section",
+                      "title": "Days to close, by kind",
+                      "description": "The average for requests that closed, slowest first",
                       "children": [
                         {
-                          "type": "heatmap",
-                          "data": "grid",
-                          "x": "group2",
-                          "y": "group1",
-                          "value": "measure1"
+                          "type": "bars",
+                          "data": "speed",
+                          "category": "group1",
+                          "series": [
+                            {
+                              "column": "measure1",
+                              "label": "Days to close"
+                            }
+                          ],
+                          "format": "number",
+                          "limit": 14
                         }
                       ]
                     },
                     {
-                      "type": "card",
+                      "type": "section",
                       "title": "Waiting longest",
                       "description": "Not closed yet, oldest first",
                       "children": [

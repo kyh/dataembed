@@ -105,7 +105,13 @@ export const UI_SPEC_FIXTURE = {
         type: "donut",
         value: "count",
       },
-      { placeholder: "Ask about this company", prompts: ["What's stalling?"], type: "ask" },
+      {
+        aside: [
+          { placeholder: "Ask about this company", prompts: ["What's stalling?"], type: "ask" },
+        ],
+        children: [{ text: "Every deal, by stage.", type: "text" }],
+        type: "split",
+      },
       {
         children: [
           { color: "green", text: "Customer", type: "tag" },
