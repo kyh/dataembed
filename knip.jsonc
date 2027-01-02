@@ -34,9 +34,6 @@
     "plugins/demos": {
       "entry": ["scripts/refresh.ts"],
     },
-    "packages/service": {
-      "entry": ["src/seed.ts"],
-    },
     "packages/ui": {
       // shadcn's registry files export a component's whole family, used or not: `shadcn add`
       // writes them, so they stay as it writes them. Our own modules beside them are checked.

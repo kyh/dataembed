@@ -101,8 +101,7 @@ const main = () => {
     `  E2E:    ${styleText("cyan", "pnpm e2e --list")}   (the flows that drive the running app)`,
   );
   console.log(
-    `  Login:  ${styleText("cyan", "dev@dataembed.local")}, code from ` +
-      `${styleText("cyan", "pnpm sign-in-code")}  (seeded)`,
+    `  Login:  ${styleText("cyan", "dev@dataembed.local")}  (seeded; the dev server prints the code)`,
   );
   console.log(`  Agents: read ${styleText("cyan", "AGENTS.md")}\n`);
 };

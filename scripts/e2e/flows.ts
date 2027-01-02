@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 
 import type { Page } from "playwright-core";
 import { z } from "zod";
@@ -29,6 +30,8 @@ export interface Flow {
   readonly signsInItself: boolean;
   readonly run: (context: FlowContext) => Promise<readonly string[]>;
 }
+
+const SIGN_IN_CODE = path.join(import.meta.dirname, "../sign-in-code.ts");
 
 const SEEN_WITHIN_MS = 15_000;
 
@@ -494,7 +497,7 @@ export const FLOWS = {
       await page.getByRole("button", { name: "Continue with email" }).click();
       const sent = await see(page, "We sent a");
 
-      const code = execFileSync("pnpm", ["--silent", "sign-in-code", SEEDED_EMAIL], {
+      const code = execFileSync(process.execPath, [SIGN_IN_CODE, SEEDED_EMAIL], {
         encoding: "utf-8",
       }).trim();
 
