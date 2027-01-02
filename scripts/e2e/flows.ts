@@ -493,8 +493,13 @@ export const FLOWS = {
     route: "/auth/login",
     run: async ({ baseUrl, page }) => {
       await openHydrated(page, `${baseUrl}/auth/login`);
-      await page.getByRole("textbox", { name: "Email" }).fill(SEEDED_EMAIL);
-      await page.getByRole("button", { name: "Continue with email" }).click();
+      const email = page.getByRole("textbox", { name: "Email" });
+
+      await email.fill("nope");
+      await email.blur();
+      const invalid = await see(page, "Invalid email address");
+      await email.fill(SEEDED_EMAIL);
+      await email.press("Enter");
       const sent = await see(page, "We sent a");
 
       const code = execFileSync(process.execPath, [SIGN_IN_CODE, SEEDED_EMAIL], {
@@ -506,11 +511,12 @@ export const FLOWS = {
       const refused = await see(page, "That code isn't right");
       await input.fill(code);
 
-      return [sent, refused, await see(page, "Pick a view")];
+      return [invalid, sent, refused, await see(page, "Pick a view")];
     },
     signsInItself: true,
     surface: "web",
-    summary: "Sign in by emailed code: a wrong one is refused in the page, the right one signs in",
+    summary:
+      "Sign in by emailed code: a bad address is corrected, a wrong code is refused in the page, the right one signs in",
   },
   "mac-download": {
     files: [
