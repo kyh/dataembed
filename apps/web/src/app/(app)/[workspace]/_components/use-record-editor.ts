@@ -15,9 +15,9 @@ import {
 } from "@repo/plugin-sdk/records";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

@@ -9,6 +9,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { useStored } from "@repo/ui/hooks/use-stored";
 import { ON_UNLESS_OFF, storedValue } from "@repo/ui/lib/stored";
+import { toast } from "@repo/ui/lib/toast";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -16,7 +17,6 @@ import { SquareTerminalIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
-import { toast } from "sonner";
 
 import { PageHeader } from "#/components/app/page-header.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -88,7 +88,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     dispatch({ id: tab.id, kind: "close" });
 
     if (tab.sql.trim() !== "") {
-      toast(`Closed “${tab.name}”`, {
+      toast.message(`Closed “${tab.name}”`, {
         action: {
           label: "Undo",
           onClick: () => {

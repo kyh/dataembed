@@ -8,10 +8,10 @@ import {
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { authClient } from "#/auth/auth-client.ts";

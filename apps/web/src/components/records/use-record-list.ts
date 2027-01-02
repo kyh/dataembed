@@ -13,6 +13,7 @@ import {
   usePendingValues,
   withPendingValues,
 } from "@repo/plugin-sdk/records";
+import { toast } from "@repo/ui/lib/toast";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -21,7 +22,6 @@ import {
 } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { toastUndo } from "#/components/activity/use-undo.ts";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
@@ -83,7 +83,7 @@ const useUndoSteps = (workspace: string) => {
 
     switch (outcome.kind) {
       case "none": {
-        toast(`Nothing to ${direction}`);
+        toast.message(`Nothing to ${direction}`);
         break;
       }
 

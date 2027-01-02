@@ -5,9 +5,9 @@ import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-so
 import { Button } from "@repo/ui/components/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { toast } from "@repo/ui/lib/toast";
 import { matchMutation, useIsMutating } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { orpc } from "#/orpc/client.ts";
 import { ContributionBoundary, UnknownContribution } from "#/plugin-host/contribution-boundary.tsx";

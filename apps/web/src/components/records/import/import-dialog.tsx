@@ -24,8 +24,8 @@ import { ItemSelect } from "@repo/ui/components/item-select";
 import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { toast } from "@repo/ui/lib/toast";
 import { useId, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { useUndo } from "#/components/activity/use-undo.ts";
 

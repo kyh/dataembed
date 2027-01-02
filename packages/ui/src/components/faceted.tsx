@@ -4,8 +4,6 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { Command } from "@repo/ui/components/command";
 import { PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { LIST_ROW } from "@repo/ui/lib/popup";
-import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type * as React from "react";
@@ -13,7 +11,7 @@ import type * as React from "react";
 /**
  * A searchable option list in a popover (a "faceted" picker): field pickers, option filters and
  * column toggles. Fully controlled — each `FacetedItem` says whether it is `checked` and handles
- * its own `onSelect` — so it works for single and multiple selection alike.
+ * its own `onClick` — so it works for single and multiple selection alike.
  */
 const FacetedTrigger = ({ className, ...props }: React.ComponentProps<typeof PopoverTrigger>) => (
   <PopoverTrigger
@@ -23,59 +21,31 @@ const FacetedTrigger = ({ className, ...props }: React.ComponentProps<typeof Pop
   />
 );
 
-/** The popover body: a cmdk command menu that the input, list and items render into. */
-const FacetedContent = ({
-  className,
+/** The popover body: a `Command` over `items`, which the input, list and items render into. */
+const FacetedContent = <TItem,>({
+  align = "start",
   children,
-  ...props
-}: React.ComponentProps<typeof PopoverContent>) => (
+  className,
+  items,
+  itemToStringValue,
+  label,
+}: Pick<React.ComponentProps<typeof PopoverContent>, "align" | "children"> & {
+  className?: string;
+  items: readonly TItem[];
+  itemToStringValue: (item: TItem) => string;
+  /** What the options are, for a screen reader. */
+  label: string;
+}) => (
   <PopoverContent
     data-slot="faceted-content"
-    align="start"
+    aria-label={label}
+    align={align}
     className={cn("w-50 gap-0 p-0", className)}
-    {...props}
   >
-    <Command className="p-0.5">{children}</Command>
+    <Command items={items} itemToStringValue={itemToStringValue} label={label} className="p-0.5">
+      {children}
+    </Command>
   </PopoverContent>
-);
-
-type FacetedItemProps = React.ComponentProps<typeof CommandPrimitive.Item> & {
-  checked?: boolean;
-};
-
-const FacetedItem = ({
-  checked = false,
-  className,
-  onMouseDown,
-  onPointerDownCapture,
-  ...props
-}: FacetedItemProps) => (
-  <CommandPrimitive.Item
-    data-slot="faceted-item"
-    data-checked={checked || undefined}
-    aria-checked={checked}
-    className={cn(
-      LIST_ROW,
-      "group/faceted-item gap-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40",
-      className,
-    )}
-    onMouseDown={(event) => {
-      event.preventDefault();
-      onMouseDown?.(event);
-    }}
-    onPointerDownCapture={(event) => {
-      event.preventDefault();
-      onPointerDownCapture?.(event);
-
-      if (event.pointerType !== "touch") {
-        event.currentTarget
-          .closest("[cmdk-root]")
-          ?.querySelector<HTMLInputElement>("[cmdk-input]")
-          ?.focus();
-      }
-    }}
-    {...props}
-  />
 );
 
 /** Trailing check mark for a checked item; `children` (e.g. a count) shows when unchecked. */
@@ -86,11 +56,11 @@ const FacetedItemIndicator = ({ className, children, ...props }: React.Component
     {...props}
   >
     {children === undefined ? null : (
-      <span className="font-mono text-xs text-muted-foreground group-data-checked/faceted-item:invisible">
+      <span className="font-mono text-xs text-muted-foreground group-data-checked/command-item:invisible">
         {children}
       </span>
     )}
-    <CheckIcon className="invisible group-data-checked/faceted-item:visible" />
+    <CheckIcon className="invisible group-data-checked/command-item:visible" />
   </span>
 );
 
@@ -132,15 +102,14 @@ export {
   FacetedBadgeList,
   FacetedChevron,
   FacetedContent,
-  FacetedItem,
   FacetedItemIndicator,
   FacetedTrigger,
 };
 
 export {
   CommandEmpty as FacetedEmpty,
-  CommandGroup as FacetedGroup,
   CommandInput as FacetedInput,
+  CommandItem as FacetedItem,
   CommandList as FacetedList,
 } from "@repo/ui/components/command";
 

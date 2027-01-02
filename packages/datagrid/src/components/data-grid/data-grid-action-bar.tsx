@@ -41,18 +41,19 @@ export const DataGridActionBar = <TData extends RowData>({
     [table],
   );
 
-  if (!isNonEmpty(rowIds)) {
-    return null;
-  }
-
   return (
-    <ActionBar data-grid-popover="" onOpenChange={onOpenChange}>
+    <ActionBar
+      aria-label="Selected rows"
+      data-grid-popover=""
+      open={isNonEmpty(rowIds)}
+      onOpenChange={onOpenChange}
+    >
       <ActionBarSelection>
         {rowIds.length} selected
         <ActionBarClose />
       </ActionBarSelection>
       <ActionBarSeparator />
-      <ActionBarGroup>{children(rowIds)}</ActionBarGroup>
+      <ActionBarGroup>{isNonEmpty(rowIds) ? children(rowIds) : null}</ActionBarGroup>
     </ActionBar>
   );
 };

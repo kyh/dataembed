@@ -11,8 +11,16 @@ import { hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import type { ApprovalDecision } from "@repo/plugin-sdk/app";
+import {
+  ApprovalActions,
+  ApprovalButton,
+  ApprovalContent,
+  ApprovalDescription,
+  Approval as ApprovalFrame,
+  ApprovalHeader,
+  ApprovalTitle,
+} from "@repo/ui/components/approval";
 import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
 
 import { TimeAgo } from "#/components/app/time-ago.tsx";
 
@@ -144,7 +152,6 @@ interface Respond {
   onAllowOnce: () => void;
   onAlwaysAllow: () => void;
   onDeny: () => void;
-  responding: Responding;
 }
 
 const ALWAYS_LASTS = {
@@ -158,7 +165,6 @@ const Actions = ({
   onAllowOnce,
   onAlwaysAllow,
   onDeny,
-  responding,
 }: Respond & { approval: Pending }) => {
   const { approve, reject } = approval.decide;
 
@@ -166,83 +172,69 @@ const Actions = ({
     return null;
   }
 
-  const locked = responding !== null;
   const { kind, label } = approval.requester;
   const tool = agentToolAt(approval.procedure)?.summary ?? approval.procedure;
   const forWhom = ` “${tool}” for ${label}`;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-      <span className="mr-auto min-w-0 grow basis-60 text-xs text-muted-foreground">
+    <ApprovalActions>
+      <ApprovalDescription className="mr-auto min-w-0 grow basis-60">
         {approve.ok
           ? `Runs at once as ${label}, and can't be undone.${ALWAYS_LASTS[kind]}`
           : approve.reason}
-      </span>
+      </ApprovalDescription>
       <div className="flex max-w-full min-w-0 items-center gap-2">
         {reject.ok ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={locked}
-            loading={responding === "deny"}
-            onClick={onDeny}
-          >
+          <ApprovalButton answer="deny" onClick={onDeny}>
             Deny
-          </Button>
+          </ApprovalButton>
         ) : null}
         {approve.ok ? (
           <>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={locked}
-              loading={responding === "alwaysAllow"}
+            <ApprovalButton
+              answer="alwaysAllow"
               className="min-w-0 shrink gap-1"
               title={`Always allow${forWhom}`}
               onClick={onAlwaysAllow}
             >
               <span className="shrink-0">Always allow</span>
               <span className="truncate @max-xl:hidden">{forWhom}</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={locked}
-              loading={responding === "allowOnce"}
-              onClick={onAllowOnce}
-            >
+            </ApprovalButton>
+            <ApprovalButton answer="allowOnce" onClick={onAllowOnce}>
               Allow once
-            </Button>
+            </ApprovalButton>
           </>
         ) : null}
       </div>
-    </div>
+    </ApprovalActions>
   );
 };
 
-export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: Approval }) => {
+export const ApprovalCard = ({
+  approval,
+  responding,
+  ...respond
+}: Respond & { approval: Approval; responding: Responding }) => {
   const badge = badgeOf(approval);
 
   return (
-    <article className="@container flex flex-col gap-3 raised p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h4 className="text-title font-[560] break-words">{approval.summary}</h4>
+    <ApprovalFrame aria-label={approval.summary} answering={responding}>
+      <ApprovalHeader>
+        <ApprovalContent>
+          <ApprovalTitle>{approval.summary}</ApprovalTitle>
           {approval.affectedRecords === null ? null : (
-            <p className="text-sm break-words text-muted-foreground">{approval.affectedRecords}</p>
+            <ApprovalDescription>{approval.affectedRecords}</ApprovalDescription>
           )}
-          <p className="text-xs text-muted-foreground">
+          <ApprovalDescription>
             {approval.requester.label} ({REQUESTER_KIND[approval.requester.kind]}) asked{" "}
             <TimeAgo value={approval.createdAt} /> · <Decision approval={approval} />
-          </p>
-        </div>
+          </ApprovalDescription>
+        </ApprovalContent>
         <Badge variant={badge.variant}>{badge.label}</Badge>
-      </div>
+      </ApprovalHeader>
       {hasRun(approval) ? <RunOutcome run={approval.run} /> : null}
       <CallDetails approval={approval} />
       {approval.status === "pending" ? <Actions approval={approval} {...respond} /> : null}
-    </article>
+    </ApprovalFrame>
   );
 };

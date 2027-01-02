@@ -8,6 +8,7 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PencilIcon, PlugZapIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
@@ -15,7 +16,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 
 import { ObjectFlags } from "#/app/(app)/[workspace]/settings/_components/object-flags.tsx";
 import { ObjectVisibilitySwitch } from "#/app/(app)/[workspace]/settings/_components/object-visibility-switch.tsx";

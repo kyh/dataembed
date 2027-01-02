@@ -5,10 +5,10 @@ import { mayCall } from "@repo/contract/procedure-access";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { LockIcon, UserPlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { LocalDate } from "#/components/app/local-date.tsx";
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";

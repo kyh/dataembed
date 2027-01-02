@@ -4,8 +4,8 @@ import type { Field } from "@repo/contract/field/field-schema";
 import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { orpc } from "#/orpc/client.ts";

@@ -326,6 +326,71 @@
     var(--card);
 }
 
+@utility toast-stack {
+  --gap: 0.625rem;
+  --scale: max(0.8, 1 - var(--toast-index) * 0.05);
+  --rest: calc(var(--toast-index) * var(--gap) * -1);
+
+  z-index: calc(100 - var(--toast-index));
+  height: var(--toast-frontmost-height, var(--toast-height));
+  transform-origin: top;
+  transform: translate(
+      var(--toast-swipe-movement-x),
+      calc(var(--rest) + var(--toast-swipe-movement-y))
+    )
+    scale(var(--scale));
+  transition:
+    transform 440ms var(--ease-enter),
+    opacity 320ms,
+    height 380ms var(--ease-enter);
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: calc(var(--gap) + 1px);
+  }
+
+  &[data-expanded] {
+    --scale: 1;
+    --rest: calc(var(--toast-offset-y) * -1 + var(--toast-index) * var(--gap) * -1);
+
+    height: var(--toast-height);
+  }
+
+  &[data-swiping] {
+    transition-property: opacity, height;
+  }
+
+  &[data-limited] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &[data-starting-style] {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+
+  &[data-ending-style] {
+    opacity: 0;
+    transform: translateY(calc(var(--rest) + 0.625rem)) scale(calc(var(--scale) * 0.96));
+  }
+
+  &[data-ending-style][data-swipe-direction="right"] {
+    transform: translate(calc(var(--toast-swipe-movement-x) + 100%), var(--rest));
+  }
+
+  &[data-ending-style][data-swipe-direction="down"] {
+    transform: translateY(calc(var(--toast-swipe-movement-y) + 100%));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+  }
+}
+
 /* Affect UI's menu highlight: one wash that slides to the row under the pointer or the keyboard,
    behind the rows of the list this is on. Between two rows the pointer leaves one before the menu
    marks the next, so a hovered row counts until it does, and the wash slides instead of jumping. A
@@ -337,7 +402,7 @@
   @supports (anchor-scope: --glide) {
     anchor-scope: --glide;
 
-    & :is([data-highlighted], [cmdk-item][data-selected="true"]),
+    & [data-highlighted],
     &:not(:has([data-highlighted])) :is([role="option"], [role^="menuitem"]):hover {
       anchor-name: --glide;
     }
@@ -357,12 +422,7 @@
         background-color 120ms;
     }
 
-    &:has(
-        [data-highlighted],
-        [cmdk-item][data-selected="true"],
-        [role="option"]:hover,
-        [role^="menuitem"]:hover
-      )::before {
+    &:has([data-highlighted], [role="option"]:hover, [role^="menuitem"]:hover)::before {
       opacity: 1;
     }
 
@@ -372,7 +432,7 @@
   }
 
   @supports not (anchor-scope: --glide) {
-    & :is([data-highlighted], [cmdk-item][data-selected="true"]) {
+    & [data-highlighted] {
       background: var(--fill-hover);
     }
   }

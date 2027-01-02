@@ -5,7 +5,6 @@ import {
   Faceted,
   FacetedContent,
   FacetedEmpty,
-  FacetedGroup,
   FacetedInput,
   FacetedItem,
   FacetedItemIndicator,
@@ -37,30 +36,29 @@ export const DataGridViewMenu = <TData extends RowData>({
             <Settings2Icon data-icon="inline-start" />
             <span className="max-sm:sr-only">View</span>
           </FacetedTrigger>
-          <FacetedContent align="end" className="w-56">
+          <FacetedContent
+            align="end"
+            className="w-56"
+            label="Fields to show"
+            items={columns}
+            itemToStringValue={getColumnLabel}
+          >
             <FacetedInput placeholder="Search fields…" />
+            <FacetedEmpty>No fields found.</FacetedEmpty>
             <FacetedList>
-              <FacetedEmpty>No fields found.</FacetedEmpty>
-              <FacetedGroup>
-                {columns.map((column) => {
-                  const label = getColumnLabel(column);
-
-                  return (
-                    <FacetedItem
-                      key={column.id}
-                      value={column.id}
-                      keywords={[label]}
-                      checked={columnVisibility[column.id] !== false}
-                      onSelect={() => {
-                        column.toggleVisibility();
-                      }}
-                    >
-                      <span className="truncate">{label}</span>
-                      <FacetedItemIndicator />
-                    </FacetedItem>
-                  );
-                })}
-              </FacetedGroup>
+              {(column: (typeof columns)[number]) => (
+                <FacetedItem
+                  key={column.id}
+                  value={column}
+                  checked={columnVisibility[column.id] !== false}
+                  onClick={() => {
+                    column.toggleVisibility();
+                  }}
+                >
+                  <span className="truncate">{getColumnLabel(column)}</span>
+                  <FacetedItemIndicator />
+                </FacetedItem>
+              )}
             </FacetedList>
           </FacetedContent>
         </Faceted>

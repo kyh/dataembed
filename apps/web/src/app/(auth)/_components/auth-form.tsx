@@ -5,9 +5,9 @@ import { hasVisibleText, PERSON_NAME_MAX_LENGTH } from "@repo/contract/workspace
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { cn } from "cn";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import type { AuthAnswer } from "#/auth/auth-answer.ts";

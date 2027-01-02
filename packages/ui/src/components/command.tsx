@@ -1,5 +1,6 @@
 "use client";
 
+import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
   Dialog,
   DialogContent,
@@ -8,22 +9,75 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { InputGroup, InputGroupAddon } from "@repo/ui/components/input-group";
+import { matchesWords } from "@repo/ui/lib/match-words";
 import { LIST_ROW } from "@repo/ui/lib/popup";
-import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
 import { CheckIcon, SearchIcon } from "lucide-react";
 import * as React from "react";
 
-const Command = ({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) => (
-  <CommandPrimitive
-    data-slot="command"
-    className={cn(
-      "flex size-full flex-col overflow-hidden rounded-[inherit] bg-popover text-popover-foreground",
-      className,
-    )}
-    {...props}
-  />
-);
+type CommandProps<TItem> = Pick<
+  Autocomplete.Root.Props<TItem>,
+  "children" | "mode" | "onValueChange" | "value"
+> & {
+  className?: string;
+  itemToStringValue: (item: TItem) => string;
+  label: string;
+} & (
+    | { groups: readonly { items: readonly TItem[] }[]; items?: undefined }
+    | { groups?: undefined; items: readonly TItem[] }
+  );
+
+const CommandLabelContext = React.createContext("");
+
+/**
+ * A field over a list that is always open: type to narrow it, arrows to move, Enter to run a row.
+ * `label`: what the list is a list of. `itemToStringValue`: the words an item is found by. `mode="none"`: the items come narrowed
+ * already. `value`: what is typed, which a pick leaves alone.
+ */
+const Command = <TItem,>({
+  children,
+  className,
+  groups,
+  items,
+  itemToStringValue,
+  label,
+  onValueChange,
+  ...props
+}: CommandProps<TItem>) => {
+  const root = {
+    ...props,
+    autoHighlight: "always",
+    children: (
+      <div
+        data-slot="command"
+        className={cn(
+          "flex size-full flex-col overflow-hidden rounded-[inherit] bg-popover text-popover-foreground",
+          className,
+        )}
+      >
+        <CommandLabelContext value={label}>{children}</CommandLabelContext>
+      </div>
+    ),
+    filter: (item, query) => matchesWords(query, itemToStringValue(item)),
+    inline: true,
+    itemToStringValue,
+    keepHighlight: true,
+    onValueChange: (value, details) => {
+      if (details.reason === "item-press") {
+        details.cancel();
+      } else {
+        onValueChange?.(value, details);
+      }
+    },
+    open: true,
+  } satisfies Omit<Autocomplete.Root.Props<TItem>, "items">;
+
+  return groups === undefined ? (
+    <Autocomplete.Root {...root} items={items} />
+  ) : (
+    <Autocomplete.Root {...root} items={groups} />
+  );
+};
 
 /** The title and description sit inside the popup, so they exist only while it is open. */
 const CommandDialog = ({
@@ -57,13 +111,10 @@ const CommandDialog = ({
   </Dialog>
 );
 
-const CommandInput = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) => (
+const CommandInput = ({ className, ...props }: Autocomplete.Input.Props) => (
   <div data-slot="command-input-wrapper" className="border-b">
     <InputGroup variant="command">
-      <CommandPrimitive.Input
+      <Autocomplete.Input
         data-slot="command-input"
         className={cn(
           "w-full pr-4.5 pl-2.5 text-search outline-hidden placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:opacity-50",
@@ -78,18 +129,20 @@ const CommandInput = ({
   </div>
 );
 
+/** `children`: what draws one of the items, or one of the groups. */
 const CommandList = ({
   className,
   edge = "hard",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & {
+}: Autocomplete.List.Props & {
   /** How the list ends: cut off, or fading out over its last rows. */
   edge?: "fade" | "hard";
 }) => (
-  <CommandPrimitive.List
+  <Autocomplete.List
     data-slot="command-list"
+    aria-label={React.use(CommandLabelContext)}
     className={cn(
-      "glide no-scrollbar max-h-97.5 scroll-py-1.5 overflow-x-hidden overflow-y-auto pt-1.5 pb-2 outline-none",
+      "glide no-scrollbar max-h-97.5 scroll-py-1.5 overscroll-contain overflow-x-hidden overflow-y-auto px-1 pt-1.5 pb-2 outline-none data-empty:p-0",
       edge === "fade" &&
         "pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)]",
       className,
@@ -98,74 +151,85 @@ const CommandList = ({
   />
 );
 
-const CommandEmpty = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) => (
-  <CommandPrimitive.Empty
+/** Says so when nothing is left. It stays in the page, empty, so a screen reader hears it arrive. */
+const CommandEmpty = ({ className, ...props }: Autocomplete.Empty.Props) => (
+  <Autocomplete.Empty
     data-slot="command-empty"
-    className={cn("py-7 text-center text-(length:--ui-text) text-subtle-foreground", className)}
+    className={cn(
+      "py-7 text-center text-(length:--ui-text) text-subtle-foreground empty:p-0",
+      className,
+    )}
     {...props}
   />
 );
 
-const CommandGroup = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) => (
-  <CommandPrimitive.Group
+const CommandGroup = ({ className, ...props }: Autocomplete.Group.Props) => (
+  <Autocomplete.Group
     data-slot="command-group"
+    className={cn("text-foreground", className)}
+    {...props}
+  />
+);
+
+const CommandGroupLabel = ({ className, ...props }: Autocomplete.GroupLabel.Props) => (
+  <Autocomplete.GroupLabel
+    data-slot="command-group-label"
+    className={cn("px-2.5 pt-2.5 pb-1.25 text-xs font-medium text-subtle-foreground", className)}
+    {...props}
+  />
+);
+
+/** The items of its group that are left. */
+const CommandCollection = (props: Autocomplete.Collection.Props) => (
+  <Autocomplete.Collection {...props} />
+);
+
+/** What the list is doing, such as a search still under way, said aloud as it changes. */
+const CommandStatus = ({ className, ...props }: Autocomplete.Status.Props) => (
+  <Autocomplete.Status
+    data-slot="command-status"
     className={cn(
-      "overflow-hidden px-1 text-foreground **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-2.5 **:[[cmdk-group-heading]]:pb-1.25 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-subtle-foreground",
+      "flex items-center gap-2 px-4.5 py-2 text-(length:--ui-text) text-muted-foreground empty:p-0 [&_svg:not([class*='size-'])]:size-4",
       className,
     )}
     {...props}
   />
 );
 
-/** cmdk's loading row (a progressbar); cmdk wraps its children in a div of their own. */
-const CommandLoading = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Loading>) => (
-  <CommandPrimitive.Loading
-    data-slot="command-loading"
-    className={cn(
-      "px-4.5 py-2 text-(length:--ui-text) text-muted-foreground *:flex *:items-center *:gap-2 [&_svg:not([class*='size-'])]:size-4",
-      className,
-    )}
-    {...props}
-  />
-);
-
-const CommandSeparator = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) => (
-  <CommandPrimitive.Separator
-    data-slot="command-separator"
-    className={cn("my-1 h-px w-auto bg-border", className)}
-    {...props}
-  />
-);
-
+/** A row. `checked`: whether what it picks is picked; its `CommandItemCheck` shows it. */
 const CommandItem = ({
+  checked,
   className,
-  children,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item>) => (
-  <CommandPrimitive.Item
+}: Autocomplete.Item.Props & { checked?: boolean }) => (
+  <Autocomplete.Item
     data-slot="command-item"
+    data-checked={checked === true ? true : undefined}
+    aria-checked={checked}
     className={cn(
       LIST_ROW,
-      "group/command-item min-h-9 text-muted-foreground in-data-[slot=popover-content]:min-h-8 in-data-[slot=popover-content]:gap-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40 data-selected:text-foreground [&_svg:not([class*='text-'])]:text-subtle-foreground data-selected:[&_svg:not([class*='text-'])]:text-foreground",
+      "group/command-item min-h-9 text-muted-foreground in-data-[slot=popover-content]:min-h-8 in-data-[slot=popover-content]:gap-2 data-highlighted:text-foreground [&_svg:not([class*='text-'])]:text-subtle-foreground data-highlighted:[&_svg:not([class*='text-'])]:text-foreground",
       className,
     )}
     {...props}
-  >
-    {children}
-    <CheckIcon className="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
-  </CommandPrimitive.Item>
+  />
+);
+
+const CommandItemCheck = ({ className, ...props }: React.ComponentProps<typeof CheckIcon>) => (
+  <CheckIcon
+    data-slot="command-item-check"
+    aria-hidden="true"
+    className={cn("ml-auto opacity-0 group-data-checked/command-item:opacity-100", className)}
+    {...props}
+  />
+);
+
+const CommandSeparator = ({ className, ...props }: Autocomplete.Separator.Props) => (
+  <Autocomplete.Separator
+    data-slot="command-separator"
+    className={cn("-mx-1 my-1 h-px bg-border", className)}
+    {...props}
+  />
 );
 
 const CommandShortcut = ({ className, ...props }: React.ComponentProps<"span">) => (
@@ -178,13 +242,16 @@ const CommandShortcut = ({ className, ...props }: React.ComponentProps<"span">) 
 
 export {
   Command,
+  CommandCollection,
   CommandDialog,
-  CommandInput,
-  CommandList,
   CommandEmpty,
   CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
   CommandItem,
-  CommandLoading,
-  CommandShortcut,
+  CommandItemCheck,
+  CommandList,
   CommandSeparator,
+  CommandShortcut,
+  CommandStatus,
 };

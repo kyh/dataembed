@@ -11,18 +11,19 @@ import {
   sqlHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
+import { matchesWords } from "@repo/ui/lib/match-words";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
   | { action: PluginActionSummary; kind: "runAction" }
   | { kind: "showShortcuts" };
 
-interface CommandMenuItem {
+export interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
   hint: string | null;
   /** An unknown name shows a box. */
   icon: string;
-  /** Unique within the menu: cmdk's value for the item. */
+  /** Unique within the menu. */
   id: string;
   label: string;
   run: CommandRun;
@@ -64,16 +65,10 @@ export interface CommandSources {
   slug: string;
 }
 
-const matches = (query: string, texts: readonly string[]) => {
-  const haystack = texts.join("\n").toLowerCase();
-
-  return query
-    .toLowerCase()
-    .split(/\s+/u)
-    .every((word) => haystack.includes(word));
-};
-
-/** Records aren't filtered here: the server already searched them. */
+/**
+ * Records aren't filtered here: the server already searched them. They come last, as they arrive
+ * later than the rest: no row that could be about to be picked moves.
+ */
 export const buildCommandGroups = ({
   actions,
   mayQuery,
@@ -89,7 +84,7 @@ export const buildCommandGroups = ({
   const text = query.trim();
 
   const shown = (item: CommandMenuItem, keywords: readonly string[] = []) =>
-    matches(text, [item.label, item.hint ?? "", ...keywords]);
+    matchesWords(text, [item.label, item.hint ?? "", ...keywords].join("\n"));
 
   const records: CommandMenuItem[] =
     text === ""
@@ -193,10 +188,10 @@ export const buildCommandGroups = ({
   };
 
   const groups: CommandMenuGroup[] = [
-    { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
     { heading: "Actions", items: runnable },
     { heading: "Help", items: shown(shortcuts, ["hotkeys", "keys"]) ? [shortcuts] : [] },
+    { heading: "Records", items: records },
   ];
 
   return groups.filter((group) => group.items.length > 0);

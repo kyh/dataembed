@@ -63,7 +63,6 @@
     "react-dom": "catalog:",
     "react-error-boundary": "catalog:",
     "server-only": "^0.0.1",
-    "sonner": "catalog:",
     "sql-formatter": "catalog:",
     "streamdown": "catalog:",
     "vary": "catalog:",

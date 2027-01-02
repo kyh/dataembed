@@ -3,8 +3,8 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import { formatCount } from "@repo/contract/text";
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import { toast } from "@repo/ui/lib/toast";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { useAbortableRun } from "#/hooks/use-abortable-run.ts";

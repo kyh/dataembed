@@ -1,6 +1,6 @@
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
-import { toast } from "sonner";
+import { toast } from "@repo/ui/lib/toast";
 
 import { authRefusalOf } from "#/auth/auth-refusal.ts";
 

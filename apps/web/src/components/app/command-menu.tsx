@@ -9,20 +9,23 @@ import { joinReads, readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
+  CommandCollection,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
+  CommandGroupLabel,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandLoading,
   CommandShortcut,
+  CommandStatus,
 } from "@repo/ui/components/command";
 import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Spinner } from "@repo/ui/components/spinner";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { matchesWords } from "@repo/ui/lib/match-words";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -36,7 +39,7 @@ import { orpc } from "#/orpc/client.ts";
 import { useActionRunner } from "#/plugin-host/action-runner.tsx";
 
 import { buildCommandGroups } from "./command-items.ts";
-import type { CommandRun } from "./command-items.ts";
+import type { CommandMenuItem, CommandRun } from "./command-items.ts";
 import { useCommandPages, useKeyboardShortcuts } from "./keyboard-shortcuts.tsx";
 import { useWorkspaceSlug } from "./workspace-slug.ts";
 
@@ -178,7 +181,11 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
           kind: "ready" as const,
         }));
 
-  const found = read?.kind === "ready" ? read.data.results : [];
+  const answersText = searched === text && !search.isPlaceholderData;
+
+  const found = (read?.kind === "ready" ? read.data.results : []).filter(
+    ({ label }) => answersText || matchesWords(text, label),
+  );
 
   const results = listed.flatMap((object) => {
     const records = found.filter((record) => record.object === object.slug);
@@ -206,56 +213,55 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     slug,
   });
 
-  const first = groups[0]?.items[0]?.id ?? "";
-  const [selected, setSelected] = useState(first);
-  const [shownFirst, setShownFirst] = useState(first);
-
-  if (first !== shownFirst) {
-    setShownFirst(first);
-    setSelected(first);
-  }
-
   return (
-    <Command shouldFilter={false} value={selected} onValueChange={setSelected}>
+    <Command
+      label="Results"
+      groups={groups}
+      itemToStringValue={({ label }: CommandMenuItem) => label}
+      mode="none"
+      value={query}
+      onValueChange={setQuery}
+    >
       <div className="flex items-center gap-1 pr-1 sm:pr-0">
         <div className="min-w-0 flex-1">
-          <CommandInput
-            value={query}
-            onValueChange={setQuery}
-            placeholder="Search records, pages and actions…"
-          />
+          <CommandInput placeholder="Search records, pages and actions…" />
         </div>
         <DialogClose render={<Button variant="ghost" size="sm" className="mt-1 sm:hidden" />}>
           Close
         </DialogClose>
       </div>
-      <CommandList edge="fade" className="max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
+      <CommandStatus>
         {slow ? (
-          <CommandLoading label="Searching records">
+          <>
             <Spinner />
             Searching records…
-          </CommandLoading>
+          </>
         ) : null}
-        {searching ? null : <SearchOutcome listed={listed} objects={objects} read={read} />}
-        {groups.map((group) => (
-          <CommandGroup key={group.heading} heading={group.heading}>
-            {group.items.map((item) => (
-              <CommandItem
-                key={item.id}
-                value={item.id}
-                onSelect={() => {
-                  onPick(item.run);
-                }}
-              >
-                <Icon name={item.icon} />
-                <span className="truncate">{item.label}</span>
-                {item.hint !== null && item.hint !== "" ? (
-                  <CommandShortcut>{item.hint}</CommandShortcut>
-                ) : null}
-              </CommandItem>
-            ))}
+      </CommandStatus>
+      {searching ? null : <SearchOutcome listed={listed} objects={objects} read={read} />}
+      <CommandList edge="fade" className="max-sm:max-h-none max-sm:flex-1 sm:max-h-96">
+        {(group: (typeof groups)[number]) => (
+          <CommandGroup key={group.heading} items={group.items}>
+            <CommandGroupLabel>{group.heading}</CommandGroupLabel>
+            <CommandCollection>
+              {(item: CommandMenuItem) => (
+                <CommandItem
+                  key={item.id}
+                  value={item}
+                  onClick={() => {
+                    onPick(item.run);
+                  }}
+                >
+                  <Icon name={item.icon} />
+                  <span className="truncate">{item.label}</span>
+                  {item.hint !== null && item.hint !== "" ? (
+                    <CommandShortcut>{item.hint}</CommandShortcut>
+                  ) : null}
+                </CommandItem>
+              )}
+            </CommandCollection>
           </CommandGroup>
-        ))}
+        )}
       </CommandList>
       <div className="flex h-9 shrink-0 items-center gap-3.5 border-t px-3.5 text-xs text-subtle-foreground max-sm:hidden">
         <span className="flex items-center gap-1">

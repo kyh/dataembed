@@ -4,15 +4,17 @@ import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { jsonText } from "@repo/contract/value/value-text";
 import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
-import { Button } from "@repo/ui/components/button";
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemFooter,
-  ItemMedia,
-  ItemTitle,
-} from "@repo/ui/components/item";
+  Approval,
+  ApprovalActions,
+  ApprovalButton,
+  ApprovalContent,
+  ApprovalDescription,
+  ApprovalHeader,
+  ApprovalIcon,
+  ApprovalTitle,
+} from "@repo/ui/components/approval";
+import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 import {
   TraceCollapsible,
@@ -283,8 +285,6 @@ const HeldCall = ({
   const responding = decisions.get(approval.id) ?? null;
 
   if (approval.status === "pending" && approval.decide.approve.ok) {
-    const answering = responding !== null;
-
     const decide = (always: boolean) => {
       approve.mutate({ always, approvalId: approval.id, workspace: slug });
     };
@@ -298,61 +298,44 @@ const HeldCall = ({
       .join(" ");
 
     return (
-      <Item
-        render={<section aria-label="Approval required" />}
-        variant="outline"
-        size="sm"
-        className="text-card-foreground"
-      >
-        <ItemMedia variant="icon" className="text-destructive">
-          <ShieldQuestionIcon />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="line-clamp-none wrap-break-word">{approval.summary}</ItemTitle>
-          <ItemDescription className="line-clamp-none text-xs wrap-break-word">
-            {description}
-          </ItemDescription>
-        </ItemContent>
+      <Approval aria-label="Approval required" answering={responding}>
+        <ApprovalHeader>
+          <ApprovalIcon>
+            <ShieldQuestionIcon />
+          </ApprovalIcon>
+          <ApprovalContent>
+            <ApprovalTitle>{approval.summary}</ApprovalTitle>
+            <ApprovalDescription>{description}</ApprovalDescription>
+          </ApprovalContent>
+        </ApprovalHeader>
         <ProposedValues call={call} />
-        <ItemFooter className="flex-wrap justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={answering}
-            loading={responding === "deny"}
+        <ApprovalActions>
+          <ApprovalButton
+            answer="deny"
             onClick={() => {
               reject.mutate({ approvalId: approval.id, workspace: slug });
             }}
           >
             Deny
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={answering}
-            loading={responding === "alwaysAllow"}
+          </ApprovalButton>
+          <ApprovalButton
+            answer="alwaysAllow"
             onClick={() => {
               decide(true);
             }}
           >
             Always allow
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={answering}
-            loading={responding === "allowOnce"}
+          </ApprovalButton>
+          <ApprovalButton
+            answer="allowOnce"
             onClick={() => {
               decide(false);
             }}
           >
             Allow once
-          </Button>
-        </ItemFooter>
-      </Item>
+          </ApprovalButton>
+        </ApprovalActions>
+      </Approval>
     );
   }
 

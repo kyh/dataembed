@@ -6,9 +6,9 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { CopyButton } from "#/components/app/code-snippet.tsx";
 import { LocalDate } from "#/components/app/local-date.tsx";

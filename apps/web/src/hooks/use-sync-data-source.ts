@@ -1,6 +1,6 @@
 import { pluralize } from "@repo/contract/text";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
 
 import { orpc } from "#/orpc/client.ts";
 

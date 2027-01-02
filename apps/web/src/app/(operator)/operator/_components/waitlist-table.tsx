@@ -12,9 +12,9 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { InboxIcon, UserCheckIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { LocalDate } from "#/components/app/local-date.tsx";
 import { ReadFallback } from "#/components/app/read-fallback.tsx";

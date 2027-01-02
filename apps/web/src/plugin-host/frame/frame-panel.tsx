@@ -9,10 +9,10 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import { objectHref, recordHref, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
-import { toast } from "sonner";
 
 import { procedureUtilsAt } from "#/orpc/client.ts";
 

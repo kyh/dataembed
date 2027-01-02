@@ -13,10 +13,10 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { toast } from "@repo/ui/lib/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createElement, useCallback, useState } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 
 import { useWorkspaceSlug } from "#/components/app/workspace-slug.ts";
 import { JsonSchemaForm } from "#/components/forms/json-schema-form.tsx";
