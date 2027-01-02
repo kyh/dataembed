@@ -116,7 +116,14 @@ const assertTemplate = async (workspace: TestWorkspace["workspace"]) => {
   const projects = await getObject(workspace, "projects");
   assert.deepEqual(
     projects.views.map((view) => view.name),
-    ["All projects", "Build board", "Coming online", "Capacity by year", "Running late"],
+    [
+      "All projects",
+      "Power map",
+      "Build board",
+      "Coming online",
+      "Capacity by year",
+      "Running late",
+    ],
   );
   const stage = projects.fields.find((field) => field.slug === "stage");
   assert.deepEqual(

@@ -1,21 +1,4 @@
-import type { JsonValue } from "@repo/contract/value/value-schema";
-import { isCalendarDate, isText } from "@repo/contract/value/value-schema";
-
 const iso = (date: Date) => date.toISOString().slice(0, 10);
-
-export const dayOf = (value: JsonValue | undefined, timeZone: string) => {
-  if (value === undefined || !isText(value)) {
-    return null;
-  }
-
-  if (isCalendarDate(value)) {
-    return value;
-  }
-
-  const instant = new Date(value);
-
-  return Number.isNaN(instant.getTime()) ? null : instant.toLocaleDateString("sv-SE", { timeZone });
-};
 
 export const monthOf = (today: string, delta: number) => {
   const start = new Date(`${today}T00:00:00Z`);

@@ -233,6 +233,21 @@
     ],
     "views": [
       {
+        "name": "Award timeline",
+        "object": {
+          "$object": "award"
+        },
+        "type": "timeline",
+        "options": {
+          "dateField": {
+            "$field": "award.awarded_on"
+          },
+          "colorBy": {
+            "$field": "award.topic"
+          }
+        }
+      },
+      {
         "name": "Shortlist",
         "object": {
           "$object": "award"

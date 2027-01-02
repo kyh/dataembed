@@ -21,6 +21,21 @@ test("four kinds come before a second of any, in the order they were given", () 
   assert.deepEqual(ids(more), ["soon", "late", "sql"]);
 });
 
+test("a map and a timeline come before tables and charts, wherever they stand", () => {
+  const { best, more } = bestViews([
+    view("pipeline", "page"),
+    view("all", "table"),
+    view("board", "kanban/board"),
+    view("capacity", "chart"),
+    view("map", "map"),
+    view("timeline", "timeline"),
+    view("sql", "sql"),
+  ]);
+
+  assert.deepEqual(ids(best), ["pipeline", "board", "map", "timeline"]);
+  assert.deepEqual(ids(more), ["all", "capacity", "sql"]);
+});
+
 test("with fewer kinds than places, the earliest others fill them", () => {
   const { best, more } = bestViews([
     view("a", "table"),

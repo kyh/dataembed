@@ -10,12 +10,12 @@ import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { AggregateChartProps } from "@repo/plugin-sdk/app";
 import { useHost } from "@repo/plugin-sdk/app";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { OPTION_FILLS } from "@repo/ui/lib/option-fills";
 import { cn } from "cn";
 
 import { ReadFallback } from "#/components/app/read-fallback.tsx";
 
 import { measureText } from "./measure-text.ts";
-import { OPTION_FILLS } from "./option-fills.ts";
 import { SeriesChart } from "./series-chart.tsx";
 import type { Aggregate } from "./use-aggregate.ts";
 import { useAggregate } from "./use-aggregate.ts";

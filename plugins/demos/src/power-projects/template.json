@@ -263,6 +263,27 @@
     ],
     "views": [
       {
+        "name": "Power map",
+        "object": {
+          "$object": "project"
+        },
+        "type": "map",
+        "options": {
+          "latitude": {
+            "$field": "project.latitude"
+          },
+          "longitude": {
+            "$field": "project.longitude"
+          },
+          "colorBy": {
+            "$field": "project.technology"
+          },
+          "sizeBy": {
+            "$field": "project.capacity_mw"
+          }
+        }
+      },
+      {
         "name": "Build board",
         "object": {
           "$object": "project"

@@ -131,6 +131,21 @@
     ],
     "views": [
       {
+        "name": "Launch timeline",
+        "object": {
+          "$object": "launch"
+        },
+        "type": "timeline",
+        "options": {
+          "dateField": {
+            "$field": "launch.launched_at"
+          },
+          "colorBy": {
+            "$field": "launch.orbit"
+          }
+        }
+      },
+      {
         "name": "Launch calendar",
         "object": {
           "$object": "launch"

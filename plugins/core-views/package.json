@@ -17,6 +17,7 @@
     "@repo/datagrid": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
+    "cn": "catalog:",
     "lucide-react": "catalog:",
     "zod": "catalog:"
   },

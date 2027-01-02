@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, schema changes made in your database, views, import, test records.
-modified: 2027-01-01
+modified: 2027-01-02
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -70,8 +70,12 @@ An object's tabs are its **views**. Each is a type with its own filters, sorts a
 - **Table**: rows and columns; sort, filter, resize, pin and edit in place.
 - **Board** (the Board views plugin): cards in columns, one per option of a select field; dragging a card sets that field.
 - **Calendar** (the Calendar views plugin) shows one month at a time. Choose a date or timestamp field, for example **Close date** on Deals. Dates stay on their original day. Timestamps follow your time zone. Search and filters still apply. Records without a date stay off the calendar. Open a record by selecting its name when the table has a key.
+- **Map**: each record a dot at its latitude and longitude, on an outline of the US or the world that closes in when the dots fill only part of it. **Color** picks the select that colors them, **Size** a number that sets how large they are. Select a color in the legend to pick it out, or a dot to open its record. Records without a place stay off the map, which says how many.
+- **Timeline**: each record a dot on its date, stacked by day, week, month, quarter, year or decade, whichever fits, with today marked. Records without a date stay off it, and so do dates centuries away from the rest, which the view counts.
 - **Chart**: the records counted or measured per value of a field, as a bar, line, area or pie chart ([Query](./query.mdx#charts)).
 - **Documents**: each record a card that expands to its fields as JSON.
+
+A map or a timeline draws the first 1,000 records, the latest first, or on a sized map those without a size and then the largest, with **Load more** for the rest.
 
 Filters combine conditions with _and_ or _or_; dates can be relative to today. The search box isn't saved. Changing a view changes it **for you only** until it's saved for everyone; see [Customize](./customize.mdx#views).
 

@@ -220,7 +220,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       make({ name: "Gantt", type: "acme/gantt" }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
-        error.message.includes("table, chart, documents, kanban/board"),
+        error.message.includes("table, map, timeline, chart, documents, kanban/board"),
     );
   });
 
@@ -362,7 +362,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const described = await describeWorkspace(fixture.workspace, { object: "deals" });
       assert.deepEqual(
         described.viewTypes.map((viewType) => viewType.type),
-        ["table", "chart", "documents", "calendar/month"],
+        ["table", "map", "timeline", "chart", "documents", "calendar/month"],
       );
       assert.equal(
         described.objects[0]?.views.find((candidate) => candidate.id === board.id)?.typeState,

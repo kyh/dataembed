@@ -44,6 +44,7 @@ click does what a link does.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
-a spec's charts and figures), never paging records to count. Charts are TanStack Charts and live only
+a spec's charts and figures), never paging records to count. Charts are TanStack Charts, but for the map
+and timeline views' dots, which are records rather than counts; they all live only
 in `packages/ui` (`series-chart.tsx`, `charts/`); the app loads them with `next/dynamic`
 (`components/charts/`), since view types bind with the page.
